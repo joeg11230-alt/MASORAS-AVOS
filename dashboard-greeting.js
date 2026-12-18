@@ -57,7 +57,10 @@
     const es=document.documentElement.lang==='es'||document.querySelector('#userLanguageSelect')?.value==='es';
     const greeting=greetingForHour(now.getHours(),es);
     wrap.querySelector('#dashboardGreeting').textContent=cachedName?`${greeting}, ${cachedName}`:greeting;
-    wrap.querySelector('#dashboardClock').textContent=now.toLocaleTimeString(es?'es-US':'en-US',{hour:'numeric',minute:'2-digit',second:'2-digit'});
+    const locale=es?'es-US':'en-US';
+    const time=now.toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit',second:'2-digit'});
+    const date=now.toLocaleDateString(locale,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+    wrap.querySelector('#dashboardClock').textContent=`${time} · ${date}`;
   }
 
   function start(){
