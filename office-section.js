@@ -254,11 +254,15 @@
         <div id="officeTonerError" class="office-error" hidden></div>
         <div id="officeTonerGrid" class="office-copier-grid"></div>
         <div id="officeLegacyToner"></div>
-        <div class="office-network-note"><i class="bi bi-info-circle"></i> Latest reported readings are available from home or work. Waste toner is the device-reported level, not necessarily the amount remaining. The collector checks every 15 minutes while running; use Refresh for the latest report.</div>
+        <div class="office-network-note"><i class="bi bi-info-circle"></i> Latest reported readings are available from home or work. Waste toner is the device-reported level, not necessarily the amount remaining. The collector checks every 15 minutes while running. Use Refresh for the latest report.</div>
         <div id="officeCollectorPanel" class="office-collector-panel" hidden>
           <h3>Connect office computer</h3>
-          <p class="muted">On a computer at Masoras Avos, generate a connection code, open the setup script, copy all of it into Windows PowerShell and paste the code when prompted. Keep the PowerShell window open. The code is shown only when generated; keep it private.</p>
-          <div class="row office-card-actions"><button type="button" class="primary" data-office-action="create-collector">Generate connection code</button><a href="office-toner-collector.txt" target="_blank" rel="noopener noreferrer">Open PowerShell setup script</a></div>
+          <p class="muted">Set up monitoring on a Windows computer at Masoras Avos. Generate a private connection code, open the setup script and copy the entire text into Windows PowerShell.</p>
+          <div class="row office-card-actions"><button type="button" class="primary" data-office-action="create-collector">Generate connection code</button></div>
+          <div style="display:grid;gap:10px;margin:12px 0">
+            <div style="padding:12px;border:1px solid #bbf7d0;border-radius:10px;background:#f0fdf4"><b>Automatic background monitoring</b><div class="muted" style="margin:4px 0 8px">Recommended. Checks every 15 minutes while the Windows user is signed in, even when the computer is locked. Starts again at sign-in. Use a new connection code for this task.</div><a href="office-toner-background-setup.txt" target="_blank" rel="noopener noreferrer">Open automatic background setup</a></div>
+            <div style="padding:12px;border:1px solid #cbd5e1;border-radius:10px"><b>Temporary monitor</b><div class="muted" style="margin:4px 0 8px">Keep the PowerShell window open while monitoring.</div><a href="office-toner-collector.txt" target="_blank" rel="noopener noreferrer">Open PowerShell setup script</a></div>
+          </div>
           <div id="officeCollectorCodeBox" hidden><label>Connection code (copy and keep private)<input id="officeCollectorCode" readonly type="text" autocomplete="off" spellcheck="false"></label><button type="button" data-office-action="copy-collector">Copy code</button><button type="button" data-office-action="hide-collector">Hide code</button></div>
           <div id="officeCollectorList"></div>
         </div>

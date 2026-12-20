@@ -1,0 +1,193 @@
+# MASORAS AVOS - Automatic Printer Supplies Monitor Setup
+# Copy this ENTIRE text into a NEW Windows PowerShell 5.1 window at the school.
+# Installs a limited-privilege scheduled task for the current Windows user.
+# No system-wide execution policy, printer settings, firewall or power settings are changed.
+& {
+    $ErrorActionPreference = 'Stop'
+    $endpoint = 'https://lwfrcwjahrzuxjgfialg.supabase.co/functions/v1/office-toner-collector'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $taskName = 'Masoras Avos Printer Monitor - ' + $env:USERNAME
+    $folder = Join-Path $env:LOCALAPPDATA 'MasorasAvos\PrinterMonitor'
+    $workerPath = Join-Path $folder 'monitor.ps1'
+    $keyPath = Join-Path $folder 'collector-key.dpapi'
+    $log = Join-Path $folder 'last-run.txt'
+    Write-Host 'MASORAS AVOS - Automatic Printer Monitor Setup' -ForegroundColor Cyan
+    Write-Host "Windows account: $identity"
+    Write-Host "This task runs every 15 minutes while this user is signed in, including when the computer is locked."
+    Write-Host "The connection code will be encrypted for this Windows account. No administrator password is requested."
+    if ((Read-Host 'Install automatic monitoring on this office computer? Type YES') -ne 'YES') { Write-Host 'Cancelled.'; return }
+    if ((Get-ExecutionPolicy -Scope MachinePolicy) -eq 'Restricted' -or (Get-ExecutionPolicy -Scope MachinePolicy) -eq 'AllSigned' -or (Get-ExecutionPolicy -Scope UserPolicy) -eq 'Restricted' -or (Get-ExecutionPolicy -Scope UserPolicy) -eq 'AllSigned') {
+        Write-Host 'Your organization enforces a script policy. Please ask IT to approve the monitor before installing.' -ForegroundColor Yellow; return
+    }
+    $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+    if ($existing -and (Read-Host 'The monitor task already exists. Type YES to replace it') -ne 'YES') { Write-Host 'Existing task unchanged.'; return }
+    $secure = Read-Host 'Paste your NEW connection code from Office > Toner Status' -AsSecureString
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { $code = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr).Trim() }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+    if ($code -cnotmatch '^[a-f0-9]{64}$') { $secure.Dispose(); Write-Host 'Invalid connection code. Nothing installed.' -ForegroundColor Red; return }
+    try {
+        $devices = Invoke-RestMethod -Uri $endpoint -Method Post -ContentType 'application/json' -Headers @{'X-YMA-Collector'=$code} -Body '{"action":"devices"}' -TimeoutSec 30
+    } catch {
+        $secure.Dispose(); Write-Host 'Unable to connect with this code. Nothing installed.' -ForegroundColor Red; return
+    } finally { $code = $null }
+    # Verify at least one registered printer is actually reachable on this network.
+    $matched = $false
+    foreach ($device in @($devices.devices)) {
+        if (-not $device.serial) { continue }
+        $snmp = $null
+        try {
+            $snmp = New-Object -ComObject OlePrn.OleSNMP
+            $snmp.Open([string]$device.ip, 'public', 2, 1000)
+            $serial = [string]$snmp.Get('43.5.1.1.17.1')
+            if (($serial -replace '\s','').ToUpperInvariant() -eq ($device.serial -replace '\s','').ToUpperInvariant()) { $matched = $true }
+        } catch {} finally {
+            if ($null -ne $snmp) { try {$snmp.Close()} catch {}; try {[void][Runtime.InteropServices.Marshal]::ReleaseComObject($snmp)} catch {} }
+        }
+        if ($matched) { break }
+    }
+    if (-not $matched) { $secure.Dispose(); Write-Host 'No registered copier serial matched on this network. Install only at Masoras Avos. Nothing installed.' -ForegroundColor Red; return }
+    $worker = @'
+# Masoras Avos - one read-only supply collection run
+$ErrorActionPreference = 'Stop'
+$endpoint = 'https://lwfrcwjahrzuxjgfialg.supabase.co/functions/v1/office-toner-collector'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$log = Join-Path $PSScriptRoot 'last-run.txt'
+Set-Content -LiteralPath $log -Value ("START " + (Get-Date -Format s)) -Encoding UTF8
+try {
+    $encrypted = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'collector-key.dpapi') -Raw).Trim()
+    $secure = ConvertTo-SecureString -String $encrypted
+    $encrypted = $null
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { $code = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr).Trim() }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secure.Dispose() }
+    if ($code -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid connection code' }
+    $headers = @{'X-YMA-Collector' = $code}
+    $code = $null
+    function Send-Collector($body) {
+        Invoke-RestMethod -Uri $endpoint -Method Post -Headers $headers -ContentType 'application/json' -Body (ConvertTo-Json -InputObject $body -Depth 8 -Compress) -TimeoutSec 30
+    }
+    function Read-Printer($device) {
+        $result = @{printer_id = [string]$device.id; ip = [string]$device.ip; serial = $null; state = 'no_response'; levels = @()}
+        $snmp = $null
+        try {
+            $snmp = New-Object -ComObject OlePrn.OleSNMP
+            $snmp.Open([string]$device.ip, 'public', 2, 1000)
+            # A successful system-description query proves SNMP communication.
+            $description = $snmp.Get('1.1.0')
+            $result.state = 'unsupported'
+            try {
+                $serial = [string]$snmp.Get('43.5.1.1.17.1')
+                if ($serial.Trim().Length -gt 0) { $result.serial = $serial.Trim() }
+            } catch {}
+            if ($device.serial -and $result.serial -and (($device.serial -replace '\s','').ToUpperInvariant() -ne ($result.serial -replace '\s','').ToUpperInvariant())) {
+                $result.state = 'identity_mismatch'
+                return $result
+            }
+            # GetTree returns a rectangular array: all OID labels, then all values.
+            # Read the actual suffixes instead of assuming a fixed number of supplies.
+            $tree = $snmp.GetTree('43.11.1.1')
+            $flat = @($tree | ForEach-Object { $_ })
+            if ($flat.Count -lt 2 -or ($flat.Count % 2) -ne 0) { return $result }
+            $half = [int]($flat.Count / 2)
+            $items = @{}
+            for ($i=0; $i -lt $half; $i++) {
+                $key = [string]$flat[$i]
+                if ($key -match 'prtMarkerSupplies(Description|SupplyUnit|MaxCapacity|Level|Type)\.(\d+\.\d+)$') {
+                    $field = $Matches[1]
+                    $index = $Matches[2]
+                    if (-not $items.ContainsKey($index)) { $items[$index] = @{} }
+                    $items[$index][$field] = $flat[$i+$half]
+                }
+            }
+            $levels = @()
+            foreach ($index in ($items.Keys | Sort-Object)) {
+                $item = $items[$index]
+                $name = ([string]$item.Description).Trim()
+                if (-not $name -or $name.Length -gt 160) { continue }
+                $pct = $null
+                $level = 0
+                $maximum = 0
+                $unit = 0
+                $hasLevel = [int]::TryParse([string]$item.Level,[ref]$level)
+                $hasMax = [int]::TryParse([string]$item.MaxCapacity,[ref]$maximum)
+                $hasUnit = [int]::TryParse([string]$item.SupplyUnit,[ref]$unit)
+                if ($hasLevel -and $level -ge 0) {
+                    if ($hasMax -and $maximum -gt 0 -and $level -le $maximum) {
+                        $pct = [Math]::Round(100.0 * $level / $maximum, 0)
+                    } elseif ($hasUnit -and $unit -eq 19 -and $level -le 100 -and (-not $hasMax -or $maximum -le 0)) {
+                        $pct = $level
+                    }
+                }
+                $levels += @{name=$name;percent=$pct}
+                if ($levels.Count -ge 40) { break }
+            }
+            if ($levels.Count -gt 0) { $result.state='ok'; $result.levels=$levels }
+        } catch {
+            # No response, or this model does not expose supply data via standard Printer-MIB.
+        } finally {
+            if ($null -ne $snmp) {
+                try { $snmp.Close() } catch {}
+                try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($snmp) } catch {}
+            }
+        }
+        return $result
+    }
+
+    $devices = Send-Collector @{action='devices'}
+    $readings = @()
+    foreach ($device in @($devices.devices)) {
+        if ($null -eq $device) { continue }
+        $reading = Read-Printer $device
+        $readings += $reading
+        Add-Content -LiteralPath $log -Value ("{0} | {1} | {2}" -f $device.location,$device.model,$reading.state)
+    }
+    $reply = Send-Collector @{action='report';readings=$readings}
+    if ($reply.accepted -ne $readings.Count) { throw 'Unexpected report count' }
+    Add-Content -LiteralPath $log -Value ("SUCCESS: " + $reply.accepted + " printer reports sent at " + (Get-Date -Format s))
+    exit 0
+} catch {
+    Add-Content -LiteralPath $log -Value ("ERROR: Unable to collect or send readings at " + (Get-Date -Format s) + ". Check the network, task and connection code.")
+    exit 1
+} finally {
+    if ($headers) { $headers.Clear() }
+}
+'@
+    try {
+        New-Item -Path $folder -ItemType Directory -Force | Out-Null
+        if ($existing -and $existing.State -eq 'Running') { Stop-ScheduledTask -TaskName $taskName }
+        $worker | Set-Content -LiteralPath $workerPath -Encoding UTF8
+        # ConvertFrom-SecureString uses Windows DPAPI without a supplied key.
+        # Only this Windows account on this computer can normally decrypt it.
+        $secure | ConvertFrom-SecureString | Set-Content -LiteralPath $keyPath -Encoding ASCII
+        if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log -Force }
+        $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $arguments = '-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File "' + $workerPath + '"'
+        $action = New-ScheduledTaskAction -Execute $powershell -Argument $arguments -WorkingDirectory $folder
+        $repeat = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15)
+        $logon = New-ScheduledTaskTrigger -AtLogOn -User $identity
+        $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
+        $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+        Register-ScheduledTask -TaskName $taskName -Action $action -Trigger @($repeat,$logon) -Principal $principal -Settings $settings -Description 'Read-only Masoras Avos printer supply monitoring every 15 minutes for the signed-in user.' -Force | Out-Null
+        Start-ScheduledTask -TaskName $taskName
+        Write-Host 'Background task registered. Waiting for the first report...' -ForegroundColor Green
+        $success = $false
+        for ($i=0; $i -lt 45; $i++) {
+            if (Test-Path -LiteralPath $log) {
+                $line = Get-Content -LiteralPath $log -Tail 1 -ErrorAction SilentlyContinue
+                if ($line -like 'SUCCESS:*') { Write-Host $line -ForegroundColor Green; $success=$true; break }
+                if ($line -like 'ERROR:*') { Write-Host $line -ForegroundColor Red; break }
+            }
+            Start-Sleep -Seconds 2
+        }
+        if ($success) {
+            Write-Host 'SETUP COMPLETE. Refresh Toner Status in the app. You can close this setup window.' -ForegroundColor Green
+        } else {
+            Write-Host 'Task registered, but the first report is not confirmed. Check the app and the Task Scheduler before closing the old monitor.' -ForegroundColor Yellow
+        }
+    } catch {
+        Write-Host ('Setup could not complete: ' + $_.Exception.Message) -ForegroundColor Red
+        Write-Host 'Ask your IT administrator if Windows blocks the scheduled task. Keep your existing monitor running until the new one is confirmed.'
+    } finally { $secure.Dispose() }
+}
