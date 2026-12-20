@@ -17,7 +17,7 @@
     ['unit','Stock unit (e.g. cartridge, box, pack)','text',true],['on_hand','Quantity on hand','number',true],
     ['reorder_point','Low-stock threshold','number',true],['target_stock','Target quantity','number',true],['notes','Notes','textarea']
   ];
-  let printers=[],supplies=[],canEdit=false,loaded=false,loading=false,epoch=0,dialogRow=null,currentPage='copiers';
+  let printers=[],supplies=[],readings=[],collectors=[],tonerError='',canEdit=false,loaded=false,loading=false,epoch=0,dialogRow=null,currentPage='copiers';
   const low=s=>s.on_hand<=s.reorder_point;
   const needed=s=>low(s)?Math.max(0,s.target_stock-s.on_hand):0;
   const matches=(row,q)=>Object.values(row).some(v=>String(v??'').toLowerCase().includes(q));
@@ -43,11 +43,69 @@
       ${canEdit?`<div class="row office-card-actions"><button type="button" data-office-action="adjust" data-delta="-1" data-id="${esc(s.id)}" ${s.on_hand===0?'disabled':''}>−1 Used</button><button type="button" data-office-action="adjust" data-delta="1" data-id="${esc(s.id)}">+1 Received</button><button type="button" data-office-action="edit-supply" data-id="${esc(s.id)}">Edit</button></div>`:''}
       </article>`;
   }
+  function readingStatus(p,r){
+    if(!p.ip||!validIP(p.ip))return 'IP not configured';
+    if(!r||r.ip!==p.ip)return 'Awaiting first reading';
+    if(p.serial&&r.serial&&p.serial.trim().toUpperCase()!==r.serial.trim().toUpperCase())return 'Serial number mismatch';
+    if(r.state==='identity_mismatch')return 'Serial number mismatch';
+    if(Date.now()-Date.parse(r.checked_at)>45*60*1000)return 'Last reading is stale';
+    return ({ok:'Communicating',no_response:'No SNMP response',unsupported:'Online · supply data unavailable'})[r.state]||'Unknown';
+  }
+  function dateLabel(s){return s?new Date(s).toLocaleString():'Never';}
+  function suppliesReading(r){
+    if(!r||r.state!=='ok'||!Array.isArray(r.levels))return '';
+    return r.levels.map(l=>{
+      const pct=typeof l.percent==='number'&&l.percent>=0&&l.percent<=100?l.percent:null;
+      const c=/waste/i.test(l.name)?'#64748b':pct!==null&&pct<=15?'#b45309':'#16805c';
+      return `<div class="office-meter"><div><span>${esc(l.name)}</span><strong>${pct===null?'Unknown':pct+'%'}</strong></div>${pct===null?'':`<div class="office-meter-track"><i style="width:${pct}%;background:${c}"></i></div>`}</div>`;
+    }).join('');
+  }
+  function renderCollectors(){
+    byId('officeCollectorPanel').hidden=!canEdit;
+    byId('officeTonerError').textContent=tonerError;
+    byId('officeTonerError').hidden=!tonerError;
+    if(!canEdit)return;
+    const active=collectors.filter(c=>!c.revoked_at);
+    byId('officeCollectorList').innerHTML=active.length?active.map(c=>`<div class="office-collector-row"><div><b>${esc(c.label)}</b><div class="muted">Last report: ${esc(dateLabel(c.last_seen))}</div></div><button type="button" data-office-action="revoke-collector" data-id="${esc(c.id)}">Revoke</button></div>`).join(''):'<div class="muted">No office computer connected yet.</div>';
+  }
+  async function createCollector(b){
+    if(!canEdit||b.disabled)return;
+    const label=prompt('Name this office computer','Masoras Avos Office PC');
+    if(!label?.trim())return;
+    const sessionEpoch=epoch;
+    b.disabled=true;
+    try{
+      const code=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))),x=>x.toString(16).padStart(2,'0')).join('');
+      const {error}=await db.from('office_toner_collectors').insert({label:label.trim().slice(0,80),token_hash:hash});
+      if(error)throw error;
+      if(!canEdit||epoch!==sessionEpoch)return;
+      byId('officeCollectorCode').value=code;
+      byId('officeCollectorCodeBox').hidden=false;
+      byId('officeCollectorCode').select();
+      await loadData();
+    }catch(e){setStatus('Unable to generate connection code: '+e.message,true);}
+    finally{b.disabled=false;}
+  }
+  async function revokeCollector(id,b){
+    if(!canEdit||b.disabled||!confirm('Revoke this computer’s connection? It will no longer be able to report toner levels.'))return;
+    b.disabled=true;
+    try{
+      const {error}=await db.from('office_toner_collectors').update({revoked_at:new Date().toISOString()}).eq('id',id);
+      if(error)throw error;
+      byId('officeCollectorCode').value='';byId('officeCollectorCodeBox').hidden=true;
+      await loadData();
+    }catch(e){setStatus(e.message,true);b.disabled=false;}
+  }
   function tonerCard(p){
     const ip=p.ip&&validIP(p.ip);
+    const r=readings.find(x=>x.printer_id===p.id&&x.ip===p.ip), status=readingStatus(p,r);
+    const usable=r&&status!=='Serial number mismatch';
     return `<article class="office-supply-card office-toner-card"><div class="office-copier-card-head"><div><span class="office-device-badge">${esc(p.make)} · ${esc(p.device_type)}</span><h3>${esc(p.location)}</h3><div class="muted">${esc(p.model)}</div></div><i class="bi bi-droplet-half"></i></div>
       <div class="office-toner-label"><i class="bi bi-check-circle"></i> Automatically managed by printer</div>
-      <div class="office-toner-level"><span>Live toner levels</span><strong>Not connected</strong></div>
+      <div class="office-toner-level"><span>SNMP status</span><strong style="color:${status==='Communicating'?'#16805c':'#64748b'}">${esc(status)}</strong></div>
+      ${usable?suppliesReading(r):''}
+      ${usable&&r.checked_at?`<div class="muted" style="font-size:12px;margin:9px 0">Last checked: ${esc(dateLabel(r.checked_at))}</div>`:''}
       ${ip?`<button type="button" class="office-open-device" data-office-action="open" data-id="${esc(p.id)}"><i class="bi bi-box-arrow-up-right"></i> View Printer Toner Status</button>`:'<div class="office-device-missing">Add the printer IP address to open its dashboard.</div>'}</article>`;
   }
   function render(){
@@ -62,15 +120,16 @@
     byId('officeSupplyGrid').innerHTML=s.length?s.map(supplyCard).join(''):'<div class="office-empty">'+(manual.length?'No matching supplies.':'No manually managed supplies entered. Add staple packs or other items you manage.')+'</div>';
     byId('officeTonerGrid').innerHTML=printers.length?printers.map(tonerCard).join(''):'<div class="office-empty">Add a printer to view its toner dashboard.</div>';
     byId('officeLegacyToner').innerHTML=legacyToner.length?`<div class="office-network-note"><div><b>Previously entered toner records (reference only)</b><br>${legacyToner.map(x=>esc(x.name)+(x.part_number?' · '+esc(x.part_number):'')+' · '+esc(x.on_hand)+' '+esc(x.unit)+' previously recorded').join('<br>')}</div></div>`:'';
-    byId('officeAddPrinter').hidden=!canEdit;byId('officeAddSupply').hidden=!canEdit;
+    byId('officeAddPrinter').hidden=!canEdit;byId('officeAddSupply').hidden=!canEdit;renderCollectors();
   }
   function setStatus(message,error=false){
     const el=byId('officeLoadStatus');if(el){el.textContent=message;el.classList.toggle('office-error',error);el.hidden=!message;}
   }
   function clear(){
-    epoch++;printers=[];supplies=[];canEdit=false;loaded=false;loading=false;
+    epoch++;printers=[];supplies=[];readings=[];collectors=[];tonerError='';canEdit=false;loaded=false;loading=false;
     ['officePrinterGrid','officeSupplyGrid','officePrinterCount','officeSupplyCount','officeTonerGrid','officeLegacyToner'].forEach(k=>{if(byId(k))byId(k).textContent='';});
     ['officeAddPrinter','officeAddSupply'].forEach(k=>{if(byId(k))byId(k).hidden=true;});
+    if(byId('officeCollectorPanel')){byId('officeCollectorPanel').hidden=true;byId('officeCollectorCodeBox').hidden=true;byId('officeCollectorCode').value='';byId('officeCollectorList').textContent='';byId('officeTonerError').hidden=true;}
     if(byId('officeDeviceDialog')?.open)byId('officeDeviceDialog').close();
   }
   async function loadData(){
@@ -84,10 +143,10 @@
       if(token!==epoch)return;
       if(permission.error||editing.error)throw new Error(permission.error?.message||editing.error?.message);
       if(!permission.data){clear();setStatus('Office access has not been assigned.',true);return;}
-      const [p,s]=await Promise.all([db.from(devicesTable).select('*').order('location').order('model'),db.from(suppliesTable).select('*').order('category').order('name')]);
+      const [p,s,r,c]=await Promise.all([db.from(devicesTable).select('*').order('location').order('model'),db.from(suppliesTable).select('*').order('category').order('name'),db.from('office_toner_readings').select('*'),editing.data?db.from('office_toner_collectors').select('id,label,created_at,last_seen,revoked_at').order('created_at',{ascending:false}):Promise.resolve({data:[]})]);
       if(token!==epoch)return;
       if(p.error||s.error)throw new Error(p.error?.message||s.error?.message);
-      printers=p.data||[];supplies=s.data||[];canEdit=!!editing.data;loaded=true;render();
+      printers=p.data||[];supplies=s.data||[];readings=r.data||[];collectors=c.data||[];tonerError=r.error||c.error?'Unable to load collector information. Try Refresh.':'';canEdit=!!editing.data;if(!canEdit){byId('officeCollectorCode').value='';byId('officeCollectorCodeBox').hidden=true;}loaded=true;render();
       setStatus(canEdit?'':'View-only access.');
     }catch(e){if(token===epoch){clear();setStatus('Unable to load inventory: '+e.message+' — use Refresh to retry.',true);}}
     finally{if(token===epoch)loading=false;}
@@ -190,18 +249,35 @@
         <div class="office-filters"><label>Search supplies<input id="officeSupplySearch" placeholder="Part number, compatible model or supplier"></label><label>Supply type<select id="officeSupplyType"><option value="">All supplies</option><option>Staples</option><option>Waste Toner</option><option>Other</option></select></label><label class="office-check"><input id="officeLowOnly" type="checkbox"> Low stock only</label></div>
         <div id="officeSupplyGrid" class="office-copier-grid"></div>
       </div>
-      <div id="officeToner" class="office-page"><div class="office-page-head"><div><h3>Printer Toner Status</h3><div class="muted">Toner is managed automatically by your printers. Open each printer dashboard to view its current toner levels.</div></div></div><div id="officeTonerGrid" class="office-copier-grid"></div><div id="officeLegacyToner"></div><div class="office-network-note"><i class="bi bi-info-circle"></i> Live readings inside this app require a connection to the local printer network. No simulated toner percentages are shown.</div></div>
+      <div id="officeToner" class="office-page">
+        <div class="office-page-head"><div><h3>Printer Toner Status</h3><div class="muted">Read-only monitoring. Toner orders remain automatically managed by the printers.</div></div></div>
+        <div id="officeTonerError" class="office-error" hidden></div>
+        <div id="officeTonerGrid" class="office-copier-grid"></div>
+        <div id="officeLegacyToner"></div>
+        <div class="office-network-note"><i class="bi bi-info-circle"></i> Latest reported readings are available from home or work. Waste toner is the device-reported level, not necessarily the amount remaining. The collector checks every 15 minutes while running; use Refresh for the latest report.</div>
+        <div id="officeCollectorPanel" class="office-collector-panel" hidden>
+          <h3>Connect office computer</h3>
+          <p class="muted">On a computer at Masoras Avos, generate a connection code, open the setup script, copy all of it into Windows PowerShell and paste the code when prompted. Keep the PowerShell window open. The code is shown only when generated; keep it private.</p>
+          <div class="row office-card-actions"><button type="button" class="primary" data-office-action="create-collector">Generate connection code</button><a href="office-toner-collector.txt" target="_blank" rel="noopener noreferrer">Open PowerShell setup script</a></div>
+          <div id="officeCollectorCodeBox" hidden><label>Connection code (copy and keep private)<input id="officeCollectorCode" readonly type="text" autocomplete="off" spellcheck="false"></label><button type="button" data-office-action="copy-collector">Copy code</button><button type="button" data-office-action="hide-collector">Hide code</button></div>
+          <div id="officeCollectorList"></div>
+        </div>
+      </div>
       <div id="officeBogen" class="office-page"><div class="office-bogen-panel"><div class="office-bogen-icon"><i class="bi bi-broadcast-pin"></i></div><div class="office-bogen-content"><h3>Bogen System Dashboard</h3><p>Open the building Bogen dashboard for system access and status.</p><div class="office-address"><span>IP Address</span><strong>192.168.6.230</strong></div><button type="button" class="office-open-bogen" data-office-action="bogen"><i class="bi bi-box-arrow-up-right"></i> Open Bogen Dashboard</button><div class="office-network-note"><i class="bi bi-shield-lock"></i> This internal address is available while connected to the Masoras Avos building network.</div></div></div></div>
       </div>`;
     let dialog=byId('officeDeviceDialog');
     if(!dialog){dialog=document.createElement('dialog');dialog.id='officeDeviceDialog';dialog.innerHTML=`<div class="office-dialog-head"><h3 id="officeDialogTitle"></h3><button type="button" id="officeCloseDialog" aria-label="Close">Close</button></div><form id="officeDeviceForm"><div id="officeFormFields" class="office-form-grid"></div><p id="officeFormMsg" role="status" class="office-error"></p><div class="row"><button type="button" class="danger" id="officeDeleteRecord">Delete</button><button type="submit" class="primary" id="officeSaveRecord">Save</button></div></form>`;section.append(dialog);}
     byId('officeCloseDialog').onclick=()=>dialog.close();dialog.onclose=()=>{dialogRow=null;};byId('officeDeviceForm').onsubmit=saveRecord;byId('officeDeleteRecord').onclick=deleteRecord;
-    section.querySelectorAll('[data-office-page]').forEach(x=>x.onclick=()=>{showPage(x.dataset.officePage);if(!loaded&&currentPage!=='bogen')loadData();});
+    section.querySelectorAll('[data-office-page]').forEach(x=>x.onclick=()=>{showPage(x.dataset.officePage);if((!loaded&&currentPage!=='bogen')||currentPage==='toner')loadData();});
     byId('officePrinterSearch').oninput=render;byId('officeSupplySearch').oninput=render;byId('officeSupplyType').onchange=render;byId('officeLowOnly').onchange=render;
     section.addEventListener('click',e=>{
       const b=e.target.closest('[data-office-action]');if(!b)return;
       const a=b.dataset.officeAction,p=printers.find(x=>x.id===b.dataset.id),s=supplies.find(x=>x.id===b.dataset.id);
       if(a==='refresh')loadData();
+      else if(a==='create-collector')createCollector(b);
+      else if(a==='revoke-collector')revokeCollector(b.dataset.id,b);
+      else if(a==='hide-collector'){byId('officeCollectorCode').value='';byId('officeCollectorCodeBox').hidden=true;}
+      else if(a==='copy-collector'){const input=byId('officeCollectorCode');input.select();navigator.clipboard?.writeText(input.value).catch(()=>{setStatus('Code selected. Press Ctrl+C to copy.');});}
       else if(a==='add-printer')openEditor('printer',null);
       else if(a==='add-supply')openEditor('supply',null);
       else if(a==='edit-printer'&&p)openEditor('printer',p);
@@ -218,6 +294,8 @@
 .office-toner-label{display:flex;align-items:center;gap:6px;background:#dcfce7;color:#166534;font-size:12px;font-weight:800;border-radius:8px;padding:8px 10px;margin:10px 0}
 .office-toner-level{display:flex;gap:8px;justify-content:space-between;padding:12px 0;font-size:13px;color:#64748b;flex-wrap:wrap}
 .office-toner-level strong{color:#475569}
+.office-meter{margin-bottom:10px}.office-meter>div:first-child{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:5px}.office-meter-track{height:8px;border-radius:20px;background:#e2e8f0;overflow:hidden}.office-meter-track i{display:block;height:100%;border-radius:20px}
+.office-collector-panel{margin-top:16px;padding:16px;border:1px solid #cbd5e1;border-radius:12px;background:#fff}.office-collector-panel h3{margin:0}.office-collector-panel p{font-size:13px}.office-collector-row{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid #e2e8f0;margin-top:12px;padding-top:10px}#officeCollectorCodeBox{padding:12px;margin-top:10px;background:#f1f5f9;border-radius:8px}#officeCollectorCodeBox input{font-family:monospace;margin:5px 0;width:100%}
 `;document.head.append(st);}
     db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){clear();setStatus('Sign in to view office inventory.');}else if(event==='SIGNED_IN'){setTimeout(()=>{if(byId('officeHub')?.classList.contains('active'))loadData();},0);}});
   }

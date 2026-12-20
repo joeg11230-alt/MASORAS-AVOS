@@ -1,0 +1,115 @@
+# Masoras Avos - Read-only printer supply monitor
+# Copy this entire script into Windows PowerShell 5.1 on the building network.
+# It runs immediately and repeats every 15 minutes. Ctrl+C stops monitoring.
+# No printer settings, automatic toner ordering, firewall rules or PC startup settings are modified.
+& {
+    $ErrorActionPreference = 'Stop'
+    $endpoint = 'https://lwfrcwjahrzuxjgfialg.supabase.co/functions/v1/office-toner-collector'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Write-Host 'MASORAS AVOS - Printer Supplies Monitor' -ForegroundColor Cyan
+    $secure = Read-Host 'Paste the connection code from Office > Toner Status' -AsSecureString
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { $code = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr).Trim() }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secure.Dispose() }
+    if ($code -cnotmatch '^[a-f0-9]{64}$') { Write-Host 'The connection code is invalid.' -ForegroundColor Red; return }
+    $headers = @{'X-YMA-Collector' = $code}
+    $code = $null
+    function Send-Collector($body) {
+        Invoke-RestMethod -Uri $endpoint -Method Post -Headers $headers -ContentType 'application/json' -Body (ConvertTo-Json -InputObject $body -Depth 8 -Compress) -TimeoutSec 30
+    }
+    function Read-Printer($device) {
+        $result = @{printer_id = [string]$device.id; ip = [string]$device.ip; serial = $null; state = 'no_response'; levels = @()}
+        $snmp = $null
+        try {
+            $snmp = New-Object -ComObject OlePrn.OleSNMP
+            $snmp.Open([string]$device.ip, 'public', 2, 1000)
+            # A successful system-description query proves SNMP communication.
+            $description = $snmp.Get('1.1.0')
+            $result.state = 'unsupported'
+            try {
+                $serial = [string]$snmp.Get('43.5.1.1.17.1')
+                if ($serial.Trim().Length -gt 0) { $result.serial = $serial.Trim() }
+            } catch {}
+            if ($device.serial -and $result.serial -and (($device.serial -replace '\s','').ToUpperInvariant() -ne ($result.serial -replace '\s','').ToUpperInvariant())) {
+                $result.state = 'identity_mismatch'
+                return $result
+            }
+            # GetTree returns a rectangular array: all OID labels, then all values.
+            # Read the actual suffixes instead of assuming a fixed number of supplies.
+            $tree = $snmp.GetTree('43.11.1.1')
+            $flat = @($tree | ForEach-Object { $_ })
+            if ($flat.Count -lt 2 -or ($flat.Count % 2) -ne 0) { return $result }
+            $half = [int]($flat.Count / 2)
+            $items = @{}
+            for ($i=0; $i -lt $half; $i++) {
+                $key = [string]$flat[$i]
+                if ($key -match 'prtMarkerSupplies(Description|SupplyUnit|MaxCapacity|Level|Type)\.(\d+\.\d+)$') {
+                    $field = $Matches[1]
+                    $index = $Matches[2]
+                    if (-not $items.ContainsKey($index)) { $items[$index] = @{} }
+                    $items[$index][$field] = $flat[$i+$half]
+                }
+            }
+            $levels = @()
+            foreach ($index in ($items.Keys | Sort-Object)) {
+                $item = $items[$index]
+                $name = ([string]$item.Description).Trim()
+                if (-not $name -or $name.Length -gt 160) { continue }
+                $pct = $null
+                $level = 0
+                $maximum = 0
+                $unit = 0
+                $hasLevel = [int]::TryParse([string]$item.Level,[ref]$level)
+                $hasMax = [int]::TryParse([string]$item.MaxCapacity,[ref]$maximum)
+                $hasUnit = [int]::TryParse([string]$item.SupplyUnit,[ref]$unit)
+                if ($hasLevel -and $level -ge 0) {
+                    if ($hasMax -and $maximum -gt 0 -and $level -le $maximum) {
+                        $pct = [Math]::Round(100.0 * $level / $maximum, 0)
+                    } elseif ($hasUnit -and $unit -eq 19 -and $level -le 100 -and (-not $hasMax -or $maximum -le 0)) {
+                        $pct = $level
+                    }
+                }
+                $levels += @{name=$name;percent=$pct}
+                if ($levels.Count -ge 40) { break }
+            }
+            if ($levels.Count -gt 0) { $result.state='ok'; $result.levels=$levels }
+        } catch {
+            # No response, or this model does not expose supply data via standard Printer-MIB.
+        } finally {
+            if ($null -ne $snmp) {
+                try { $snmp.Close() } catch {}
+                try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($snmp) } catch {}
+            }
+        }
+        return $result
+    }
+    try {
+        $devices = Send-Collector @{action='devices'}
+    } catch {
+        Write-Host 'Connection failed. Verify the pairing code and internet connection.' -ForegroundColor Red
+        return
+    }
+    while ($true) {
+        try {
+            $devices = Send-Collector @{action='devices'}
+            $readings = @()
+            Write-Host ("Checking printers at " + (Get-Date)) -ForegroundColor Cyan
+            foreach ($device in @($devices.devices)) {
+                if ($null -eq $device) { continue }
+                $reading = Read-Printer $device
+                $readings += $reading
+                Write-Host ("{0} | {1} | {2}" -f $device.location,$device.model,$reading.state)
+                foreach ($level in $reading.levels) {
+                    $value = if ($null -eq $level.percent) {'Unknown'} else {"$($level.percent)%"}
+                    Write-Host ("  {0}: {1}" -f $level.name,$value)
+                }
+            }
+            $reply = Send-Collector @{action='report';readings=$readings}
+            Write-Host ("Sent " + $reply.accepted + " printer reports to Masoras Avos.") -ForegroundColor Green
+        } catch {
+            Write-Host 'Unable to send readings. Check the connection or pairing code. Retrying in 15 minutes.' -ForegroundColor Yellow
+        }
+        Write-Host 'Next update in 15 minutes. Keep this window open. Press Ctrl+C to stop.'
+        Start-Sleep -Seconds 900
+    }
+}
