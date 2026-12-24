@@ -10,7 +10,7 @@
     const low=item?.low_stock_level==null||item.low_stock_level===''?null:Number(item.low_stock_level);
     if(qty<=0)return {level:'out',label:'OUT OF STOCK',priority:3};
     if(replenish!=null&&qty<=replenish)return {level:'replenish',label:'REPLENISH NOW',priority:2};
-    if(low!=null&&qty<=low)return {level:'low',label:'LOW STOCK',priority:1};
+    if((low!=null&&qty<=low)||(typeof packNearLow==='function'&&packNearLow(item)))return {level:'low',label:'LOW STOCK',priority:1};
     return null;
   }
 
@@ -56,7 +56,7 @@
     const alerts=getItems().map(item=>({item,status:classify(item)})).filter(x=>x.status).sort((a,b)=>b.status.priority-a.status.priority||String(a.item.item||'').localeCompare(String(b.item.item||'')));
     const count=alerts.length;
     card.innerHTML=`<div class="inventory-alert-head" id="inventoryAlertsToggle" role="button" tabindex="0" aria-expanded="${alertsCollapsed?'false':'true'}"><div><h3 style="margin:0">Inventory Alerts</h3><div class="muted">Low stock, replenish, and out-of-stock items</div></div><div class="inventory-alert-head-right"><span class="badge">${count} alert${count===1?'':'s'}</span><span class="inventory-alert-toggle">${alertsCollapsed?'▸':'▾'}</span></div></div><div class="inventory-alert-body" style="display:${alertsCollapsed?'none':'block'}">`+
-      (count?`<div class="inventory-alert-list">${alerts.map(({item,status})=>`<div class="inventory-alert-row"><div class="inventory-alert-name"><b>${esc(item.item||'Item')}</b><div class="muted">${esc((item.inventory_type||'Kitchen')+' Inventory')} • ${esc(item.vendor||'')}</div></div><div><b>Qty:</b> ${Number(item.qty_on_hand||0)}</div><div><b>Target:</b> ${Number(item.target_stock||0)}</div><div><span class="alert-pill alert-${status.level}">${status.label}</span></div></div>`).join('')}</div>`:`<div class="muted" style="margin-top:10px">No inventory alerts right now.</div>`)+`</div>`;
+      (count?`<div class="inventory-alert-list">${alerts.map(({item,status})=>`<div class="inventory-alert-row"><div class="inventory-alert-name"><b>${esc(item.item||'Item')}</b><div class="muted">${esc((item.inventory_type||'Kitchen')+' Inventory')} • ${esc(item.vendor||'')}</div></div><div><b>Qty:</b> ${esc(typeof packStockQuantity==='function'?packStockQuantity(item):Number(item.qty_on_hand||0))}</div><div><b>Target:</b> ${Number(item.target_stock||0)}</div><div><span class="alert-pill alert-${status.level}">${status.label}</span></div></div>`).join('')}</div>`:`<div class="muted" style="margin-top:10px">No inventory alerts right now.</div>`)+`</div>`;
     const toggle=card.querySelector('#inventoryAlertsToggle');
     const flip=()=>{alertsCollapsed=!alertsCollapsed;renderAlerts();};
     toggle.onclick=flip;
