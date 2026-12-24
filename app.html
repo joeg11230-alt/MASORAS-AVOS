@@ -183,12 +183,20 @@ function closeProductPhotoViewer(){
 function safeProductPhotoFilename(ctx,blob){
   const extMap={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/heic':'heic','image/heif':'heif','image/gif':'gif','image/avif':'avif','image/bmp':'bmp','image/svg+xml':'svg'};
   const match=String(ctx.url||'').split(/[?#]/)[0].match(/\.(jpe?g|png|webp|heic|heif|gif|avif|bmp|svg)$/i);
-  const ext=extMap[blob.type]||(match?match[1].toLowerCase():'image');
+  const ext=extMap[blob?.type]||(match?match[1].toLowerCase():'image');
   const base=[ctx.itemTitle,ctx.title].filter(Boolean).join(' - ').replace(/[^\p{L}\p{N}._ -]/gu,'-').replace(/[- ]{2,}/g,'-').replace(/^[. -]+|[. -]+$/g,'').slice(0,140)||'product-photo';
   return base+'.'+ext;
 }
 async function downloadViewedProductPhoto(){
   const ctx=productPhotoContext;if(!ctx||productPhotoActionBusy)return;
+  // Use Storage's attachment response directly during the click gesture, rather than waiting for a cross-origin fetch.
+  try{
+    const source=new URL(ctx.url,location.href);
+    if(source.origin===new URL(SB).origin&&source.pathname.startsWith('/storage/v1/object/public/product-images/')){
+      const name=safeProductPhotoFilename(ctx);source.searchParams.set('download',name);
+      const link=document.createElement('a');link.href=source.href;link.download=name;document.body.appendChild(link);link.click();link.remove();return;
+    }
+  }catch(e){/* Fall back to downloading the existing image bytes below. */}
   const button=$('#productPhotoDownload');button.disabled=true;const label=button.innerHTML;button.textContent='Downloading…';
   try{
     const response=await fetch(ctx.url);if(!response.ok)throw new Error('Photo download failed');
