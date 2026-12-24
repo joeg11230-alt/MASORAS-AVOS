@@ -77,8 +77,8 @@
         inventory_type:$('#inventoryType').value||'Kitchen',
         is_active:document.querySelector('#itemActive')?.checked!==false,
         vendor:$('#vendor').value.trim(),item:$('#item').value.trim(),brand:$('#brand').value.trim()||null,sku:$('#sku').value.trim()||null,
-        category:$('#category').value.trim()||null,storage_location:$('#storage').value.trim()||null,unit:$('#unit').value.trim()||null,
-        case_pack:$('#casepack').value.trim()||null,pounds_per_case:$('#pounds').value||null,price:$('#price').value||null,
+        category:$('#category').value.trim()||null,gluten_free:document.getElementById('confirmedGfEdit')?.checked===true?true:null,storage_location:$('#storage').value.trim()||null,unit:$('#unit').value.trim()||null,
+        case_pack:$('#casepack').value.trim()||null,pounds_per_case:$('#pounds').value||null,price:$('#price').value||null,product_weight:$('#productWeight').value||null,weight_unit:$('#weightUnit').value||null,price_unit:$('#priceUnit').value||null,
         qty_on_hand:$('#qty').value||0,target_stock:$('#target').value||0,
         low_stock_level:document.querySelector('#lowStockLevel')?.value||null,
         reorder_point:document.querySelector('#reorderPoint')?.value||null,
@@ -86,14 +86,7 @@
         product_description:$('#description').value.trim()||null,notes:$('#notes').value.trim()||null,barcode:$('#barcode').value.trim()||null,
         updated_at:new Date().toISOString()
       };
-      if(imageFile){
-        const path=Date.now()+'-'+imageFile.name.replace(/[^a-zA-Z0-9._-]/g,'_');
-        const u=await db.storage.from('product-images').upload(path,imageFile);
-        if(u.error)return alert(u.error.message);
-        p.image_url=db.storage.from('product-images').getPublicUrl(path).data.publicUrl;
-      }
-      const r=id?await db.from('inventory_items').update(p).eq('id',id):await db.from('inventory_items').insert(p);
-      if(r.error)return alert(r.error.message);
+      if(!await saveProductRecord(id,p))return;
       closeItem();
       currentType=p.inventory_type;
       await loadAll();
