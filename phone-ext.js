@@ -80,7 +80,7 @@
   });
 
   document.addEventListener('submit',e=>{
-    if(e.target?.id==='vendorForm')setTimeout(saveVendorExt,350);
+    // Vendor extension is saved together with the vendor by vendor-save-fix.js.
     if(e.target?.id==='orgProfileForm')setTimeout(saveOrgExt,350);
   },true);
 
