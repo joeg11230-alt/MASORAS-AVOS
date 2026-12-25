@@ -9,8 +9,12 @@
     const replenish=item?.reorder_point==null||item.reorder_point===''?null:Number(item.reorder_point);
     const low=item?.low_stock_level==null||item.low_stock_level===''?null:Number(item.low_stock_level);
     if(qty<=0)return {level:'out',label:'OUT OF STOCK',priority:3};
+    // A configured piece/bag threshold takes priority over legacy case thresholds.
+    if(typeof packThreshold==='function'&&packThreshold(item)!==null){
+      return packNearLow(item)?{level:'replenish',label:'REPLENISH NOW',priority:2}:null;
+    }
     if(replenish!=null&&qty<=replenish)return {level:'replenish',label:'REPLENISH NOW',priority:2};
-    if((low!=null&&qty<=low)||(typeof packNearLow==='function'&&packNearLow(item)))return {level:'low',label:'LOW STOCK',priority:1};
+    if(low!=null&&qty<=low)return {level:'low',label:'LOW STOCK',priority:1};
     return null;
   }
 
