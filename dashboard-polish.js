@@ -47,7 +47,7 @@
     try{if(typeof items!=='undefined'&&Array.isArray(items))inv=items}catch{}
     try{if(typeof vendors!=='undefined'&&Array.isArray(vendors))vs=vendors}catch{}
     try{if(typeof queues!=='undefined'&&Array.isArray(queues))qs=queues}catch{}
-    const needs=inv.filter(x=>Math.max(Number(x.target_stock||0)-Number(x.qty_on_hand||0),0)>0).length;
+    const needs=inv.filter(x=>(typeof packOrderQty==='function'?packOrderQty(x):Math.max(Number(x.target_stock||0)-Number(x.qty_on_hand||0),0))>0).length;
     const queued=qs.filter(q=>q.status==='queued').length;
     const receiving=qs.filter(q=>q.status==='ordered').length;
     return {products:inv.length,needs,queued,vendors:vs.length,receiving};
