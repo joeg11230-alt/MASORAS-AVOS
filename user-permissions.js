@@ -8,7 +8,8 @@
     ['needs_ordering','Needs Ordering','needs'],
     ['order_queues','Order Queues','queues'],
     ['receiving','Receiving','receiving'],
-    ['vendors','Vendors','vendors']
+    ['vendors','Vendors','vendors'],
+    ['order_queues','Purchase Orders','purchaseorders']
   ];
   const esc=s=>String(s??'').replace(/[&<>\"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[m]));
   let me=null,managedUsers=[];
@@ -64,6 +65,7 @@
     hide('#addManualQueue',!canEdit('order_queues'));
     hide('.add-q,.add-all',!(canEdit('needs_ordering')||canEdit('order_queues')));
     hide('.remove-q,.fix-remove,.close-order,.fix-close,.create-po,.fix-po,.manual-for-vendor,.fix-manual',!canEdit('order_queues'));
+    hide('#poSaveAll,#poLockEdit,#poAddLine,#poCloseOrderFix,.po-remove',!canEdit('order_queues'));
     hide('.receive-all,.receive-match-invoice',!canEdit('receiving'));
     hide('#profileEdit',viewer);
     hide('#profileQueue',!(canEdit('needs_ordering')||canEdit('order_queues')));
