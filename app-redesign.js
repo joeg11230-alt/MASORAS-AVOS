@@ -61,6 +61,7 @@
         <button class="ma26-op" data-open="nav .tab[data-tab='queues']"><i class="bi bi-cart-check"></i><b>Order Queue</b><span>Orders waiting to be placed</span></button>
         <button class="ma26-op" data-open="nav .tab[data-tab='receiving']"><i class="bi bi-box-arrow-in-down"></i><b>Receiving</b><span>Incoming orders and deliveries</span></button>
         <button class="ma26-op" data-open="nav .tab[data-tab='vendors']"><i class="bi bi-truck"></i><b>Vendors</b><span>Vendor profiles, items and ordering</span></button>
+<button class="ma26-op" data-open="nav .tab[data-tab='purchaseorders']"><i class="bi bi-file-earmark-text"></i><b>Purchase Orders</b><span>Draft, open and completed POs</span></button>
       </div>
       <div class="ma26-profile-wrap"><div class="ma26-profile-head"><div><h3>Organization Information</h3><div class="muted">Contact and profile information</div></div><button id="ma26EditProfile" class="primary"><i class="bi bi-pencil-square"></i> Edit Profile</button></div><div id="ma26ProfileMount"></div></div>`;
     shell.querySelector('#ma26ProfileMount').appendChild(original);
