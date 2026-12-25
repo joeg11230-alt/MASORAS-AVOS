@@ -36,7 +36,9 @@
 
       const statusBtn=q('#vendorStatusBtn');
       const isActive=statusBtn ? !statusBtn.classList.contains('inactive') : true;
+      const terms=val('#vterms')==='custom'?val('#vtermsCustom'):val('#vterms');if(val('#vterms')==='custom'&&!terms)throw new Error('Enter custom payment terms.');
       const payload={
+        payment_terms:terms||null,
         vendor:name,
         contact_person:nullable('#vcontact'),
         phone:nullable('#vphone'),
