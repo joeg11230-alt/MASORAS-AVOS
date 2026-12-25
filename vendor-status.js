@@ -21,8 +21,9 @@
     const btn = document.querySelector('#vendorStatusBtn');
     btn.disabled = !v?.id;
     btn.onclick = async () => {
-      if(!v?.id) return;
+      if(!v?.id||window.isVendorInfoLocked?.()) return;
       const next = !isActive(v);
+      if(!confirm('Change vendor status to '+(next?'Active':'Inactive')+'?'))return;
       const r = await db.from('vendors').update({is_active:next,updated_at:new Date().toISOString()}).eq('id',v.id);
       if(r.error) return alert(r.error.message);
       v.is_active = next;
