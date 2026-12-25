@@ -64,7 +64,7 @@
       const dateLabel=x=>x?dateKey(x).split('-').slice(1).concat(dateKey(x).split('-')[0]).join('/'):'Not set';
       let issue=r[0].po_issue_date||dateKey(r[0].ordered_at||r[0].closed_at)||(!historical?today():'');
       let requested=r[0].requested_delivery_date||'';
-      const deliveryDates=[...new Set(r.flatMap(q=>Array.isArray(q.receipt_history)&&q.receipt_history.length?q.receipt_history.map(e=>e.date||dateKey(e.at)):[dateKey(q.received_at)]).filter(Boolean))].sort();
+      const deliveryDates=[...new Set(r.flatMap(q=>Array.isArray(q.receipt_history)&&q.receipt_history.length?q.receipt_history.filter(e=>e.event!=='closed_short'&&n(e.qty)>0).map(e=>e.date||dateKey(e.at)):[dateKey(q.received_at)]).filter(Boolean))].sort();
       const dateReceived=deliveryDates.length?deliveryDates.map(dateLabel).join(', '):'Pending';
       const label=po?'PO # '+po:'Regular Order';
       const orderState=!historical?'Draft / not closed':r.some(q=>q.status==='ordered')?(r.some(q=>n(q.received_qty)>0)?'Partially received':'Awaiting delivery'):r.some(q=>n(q.received_qty)<n(q.qty))?'Closed short':'Received';
