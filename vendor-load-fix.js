@@ -6,7 +6,7 @@
     grid.innerHTML='<div class="card"><div class="muted">Loading vendors…</div></div>';
     const r=await db.from('vendors').select('*').order('vendor');
     if(r.error){grid.innerHTML='<div class="card short">'+escV(r.error.message)+'</div>';return;}
-    window.vendors=r.data||[];
+    vendors=Array.isArray(r.data)?r.data:[];window.vendors=vendors;
     if(!vendors.length){grid.innerHTML='<div class="card">No vendors found.</div>';return;}
     grid.innerHTML=vendors.map(v=>{
       const active=v.is_active!==false;
@@ -16,11 +16,11 @@
         ${v.contact_person?`<div style="margin-top:8px"><b>${escV(v.contact_person)}</b></div>`:''}
         ${v.phone?`<div class="muted">Phone: ${escV(v.phone)}</div>`:''}
         ${v.cell?`<div class="muted">Cell: ${escV(v.cell)}</div>`:''}
-        ${v.email?`<div class="muted">${escV(v.email)}</div>`:''}
+        ${vendorContactMarkup(v)}
         ${v.delivery_days?`<div style="margin-top:8px">${escV(v.delivery_days)}</div>`:''}
       </div>`;
     }).join('');
-    grid.querySelectorAll('[data-vid]').forEach(card=>card.onclick=()=>{
+    grid.querySelectorAll('[data-vid]').forEach(card=>card.onclick=(event)=>{if(event.target.closest('a,button,input,select,textarea'))return;
       const id=Number(card.dataset.vid);
       if(typeof window.openVendor==='function')window.openVendor(id);
     });
