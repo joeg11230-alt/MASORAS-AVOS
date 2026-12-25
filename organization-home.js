@@ -34,9 +34,9 @@
     if(hallHub)hallHub.textContent='Hall';
     if(transportationHub)transportationHub.textContent='Transportation';
 
-    [profile,officeHub,kitchenHub||inventory,buildingAccessHub,hvacHub,dwSpectrumHub,maintenanceHub||maintenanceInventory,hallHub,transportationHub,needs,queues,receiving,vendors,nav.querySelector('.tab[data-tab="purchaseorders"]')].filter(Boolean).forEach(btn=>nav.appendChild(btn));
+    [profile,officeHub,kitchenHub||inventory,buildingAccessHub,hvacHub,dwSpectrumHub,maintenanceHub||maintenanceInventory,hallHub,transportationHub,needs,queues,receiving,vendors,nav.querySelector('.tab[data-tab="purchaseorders"]'),nav.querySelector('.tab[data-tab="maSalesHub"]')].filter(Boolean).forEach(btn=>nav.appendChild(btn));
 
-    const wanted=new Set(['profile','inventory','maintenanceInventory','needs','queues','receiving','vendors','purchaseorders','kitchenHub','maintenanceHub','hallHub','transportationHub','buildingAccessHub','hvacHub','dwSpectrumHub','officeHub']);
+    const wanted=new Set(['profile','inventory','maintenanceInventory','needs','queues','receiving','vendors','purchaseorders','maSalesHub','kitchenHub','maintenanceHub','hallHub','transportationHub','buildingAccessHub','hvacHub','dwSpectrumHub','officeHub']);
     nav.querySelectorAll('.tab').forEach(btn=>{
       if(btn.id==='kitchenMainTab'||btn.id==='buildingAccessMainTab'||btn.id==='officeMainTab'||btn.id==='maintenanceMainTab'||btn.id==='hallMainTab'||btn.id==='transportationMainTab')return;
       if(!wanted.has(btn.dataset.tab)) btn.style.display='none';
