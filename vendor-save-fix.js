@@ -22,6 +22,8 @@
     e.preventDefault();
     e.stopImmediatePropagation();
 
+    if(window.isVendorInfoLocked?.())return;
+    if(!confirm('Save this vendor information?'))return;
     const form=e.target;
     const saveBtn=form.querySelector('button[type="submit"],button.primary');
     const oldText=saveBtn?.textContent;
