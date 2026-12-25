@@ -9,7 +9,11 @@
     ['order_queues','Order Queues','queues'],
     ['receiving','Receiving','receiving'],
     ['vendors','Vendors','vendors'],
-    ['order_queues','Purchase Orders','purchaseorders']
+    ['order_queues','Purchase Orders','purchaseorders'],
+    ['sales_office','Office Invoices & Lending','salesOfficeAccess'],
+    ['sales_kitchen','Kitchen Invoices & Lending','salesKitchenAccess'],
+    ['sales_hall','Hall Invoices & Lending','salesHallAccess'],
+    ['sales_transportation','Transportation Invoices & Lending','salesTransportationAccess']
   ];
   const esc=s=>String(s??'').replace(/[&<>\"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[m]));
   let me=null,managedUsers=[];
