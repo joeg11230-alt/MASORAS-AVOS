@@ -54,7 +54,9 @@
     const reorder=document.createElement('label');
     reorder.innerHTML='Replenish At Qty<input id="reorderPoint" type="number" min="0" step="1" placeholder="e.g. 5">';
     const target=document.querySelector('#target')?.closest('label');
-    if(target){target.after(reorder);target.after(low)}else{form.append(low,reorder)}
+    const note=document.createElement('div');note.id='packThresholdActiveNote';note.className='muted';note.hidden=true;note.textContent='Using the piece/bag replenish threshold from Partial-case tracking. Case-level alert settings are not used.';
+    if(target){target.after(reorder);target.after(low);target.after(note)}else{form.append(low,reorder,note)}
+    if(typeof packFormConfig==='function'&&typeof packSyncLegacyThresholdFields==='function')packSyncLegacyThresholdFields(packFormConfig());
   }
 
   const modal=document.querySelector('#modal');
@@ -67,6 +69,7 @@
     const low=document.querySelector('#lowStockLevel'),reorder=document.querySelector('#reorderPoint');
     if(low)low.value=item?.low_stock_level??'';
     if(reorder)reorder.value=item?.reorder_point??'';
+    if(typeof packUpdateForm==='function')packUpdateForm();
   }).observe(modal,{attributes:true,attributeFilter:['class']});
 
   if(form){
