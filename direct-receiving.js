@@ -10,6 +10,7 @@
   const eastTime=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
   const dateLabel=v=>{const [y,m,d]=String(v||'').split('-');return y&&m&&d?m+'/'+d+'/'+y:'Not recorded'};
   const timeLabel=v=>{const [h,m]=String(v||'').split(':').map(Number);return Number.isInteger(h)&&Number.isInteger(m)?(h%12||12)+':'+String(m).padStart(2,'0')+' '+(h>=12?'PM':'AM'):'Not recorded'};
+  const CW=window.maCaseWeight;
   const panel=document.createElement('section');panel.className='card';panel.id='directReceivingPanel';
   panel.innerHTML=`
     <style>
@@ -42,7 +43,7 @@
       </div>
       <div id="drLines"></div>
       <div class="dr-actions"><button id="drAdd" type="button">+ Add Product Line</button><button id="drSave" type="submit" class="success">Record Delivery &amp; Update Stock</button><button id="drCancel" type="button">Cancel</button></div>
-      <p class="muted">Enter quantities in each product’s inventory unit. Check “Already counted” if the delivery is already included in the on-hand stock so it is not added again.</p>
+      <p class="muted">Enter quantities in the product’s inventory unit, or choose pounds when a pounds-per-case weight is saved. Both measurements are shown automatically. Check “Already counted” if the delivery is already included in the on-hand stock so it is not added again.</p>
       <p id="drFormMsg" role="alert" class="muted"></p>
     </form>
     <details id="drHistory" style="margin-top:10px"><summary style="font-weight:700;cursor:pointer">Direct Delivery History</summary>
@@ -72,7 +73,7 @@
       if(!await getPermission())throw Error('Your user account does not have permission to receive deliveries.');
       const [v,p,h]=await Promise.all([
         db.from('vendors').select('id,vendor').eq('is_active',true).order('vendor'),
-        db.from('inventory_items').select('id,item,vendor,unit,brand,qty_on_hand,inventory_type,is_active').eq('is_active',true).order('item'),
+        db.from('inventory_items').select('id,item,vendor,unit,brand,qty_on_hand,inventory_type,is_active,pounds_per_case').eq('is_active',true).order('item'),
         db.from('direct_inventory_deliveries').select('received_by').order('recorded_at',{ascending:false}).limit(100)
       ]);
       if(v.error||p.error)throw v.error||p.error;
@@ -95,7 +96,7 @@
     el.innerHTML=`
       <div class="dr-grid">
         <label>Product<select class="dr-product" required>${productOptions()}</select></label>
-        <label>Received quantity<input class="dr-qty" type="number" min="0.000001" max="1000000" step="any" required placeholder="0"></label>
+        <label>Received quantity<input class="dr-qty" type="number" min="0.000001" max="1000000" step="any" required placeholder="0"></label><label class="dr-qty-mode-label" hidden>Enter quantity as<select class="dr-qty-mode"><option value="stock">Cases</option><option value="lb">Pounds (lb)</option></select></label>
         <label>Stock unit<input class="dr-unit" readonly placeholder="Select a product"></label>
       </div>
       <div class="dr-new" hidden>
@@ -105,15 +106,20 @@
           <label class="dr-custom-unit-label" hidden>Custom unit<input class="dr-custom-unit" maxlength="80"></label>
           <label>Inventory<select class="dr-type"><option>Kitchen</option><option>Maintenance</option></select></label>
           <label>Category<input class="dr-category" maxlength="100" placeholder="Frozen, dry goods, etc."></label>
-          <label>Brand<input class="dr-brand" maxlength="120"></label>
+          <label class="dr-case-weight-label" hidden>Pounds per case<input class="dr-case-weight" type="number" min="0.000001" max="1000000" step="any" placeholder="e.g. 12"></label><label>Brand<input class="dr-brand" maxlength="120"></label>
           <label>Item #<input class="dr-sku" maxlength="100"></label>
         </div>
       </div>
-      <div class="dr-actions"><span class="dr-stock muted"></span><label class="dr-check"><input type="checkbox" class="dr-only"> Already counted — record receipt only</label><button type="button" class="dr-remove">Remove</button></div>`;
+      <div class="dr-actions"><span class="dr-stock muted"></span><b class="dr-weight-preview" style="color:#176741" aria-live="polite"></b><label class="dr-check"><input type="checkbox" class="dr-only"> Already counted — record receipt only</label><button type="button" class="dr-remove">Remove</button></div>`;
     lines.appendChild(el);
-    const sel=el.querySelector('.dr-product'), newArea=el.querySelector('.dr-new'), unit=el.querySelector('.dr-unit'), nu=el.querySelector('.dr-newunit'), custom=el.querySelector('.dr-custom-unit'), only=el.querySelector('.dr-only'), stock=el.querySelector('.dr-stock'), name=el.querySelector('.dr-name');
-    function syncUnit(){const isOther=nu.value==='__other';el.querySelector('.dr-custom-unit-label').hidden=!isOther;custom.required=sel.value==='__new'&&isOther;if(sel.value==='__new')unit.value=isOther?custom.value.trim():nu.value}
-    function update(){const isNew=sel.value==='__new',product=productList.find(x=>String(x.id)===sel.value);newArea.hidden=!isNew;name.required=isNew;only.disabled=isNew||!product;if(isNew||!product)only.checked=false;unit.value=isNew?'':product?.unit||'';stock.textContent=isNew?'New product will be created with the received quantity.':product?'On hand: '+(product.qty_on_hand??0)+' '+(product.unit||''):'';
+    const sel=el.querySelector('.dr-product'), newArea=el.querySelector('.dr-new'), unit=el.querySelector('.dr-unit'), nu=el.querySelector('.dr-newunit'), custom=el.querySelector('.dr-custom-unit'), only=el.querySelector('.dr-only'), stock=el.querySelector('.dr-stock'), name=el.querySelector('.dr-name'),qty=el.querySelector('.dr-qty'),mode=el.querySelector('.dr-qty-mode'),modeLabel=el.querySelector('.dr-qty-mode-label'),weightInput=el.querySelector('.dr-case-weight'),weightLabel=el.querySelector('.dr-case-weight-label'),preview=el.querySelector('.dr-weight-preview');
+    let lastMode='stock';
+    const weight=()=>sel.value==='__new'?CW.weight({unit:unit.value,pounds_per_case:weightInput.value}):CW.weight(productList.find(x=>String(x.id)===sel.value));
+    function showWeight(){const w=weight(),val=Number(qty.value);modeLabel.hidden=!w;if(!w){mode.value='stock';lastMode='stock';preview.textContent='';return;}preview.textContent=CW.number(w)+' lb per case'+(qty.value!==''&&Number.isFinite(val)&&val>0?' · Received: '+CW.summary(mode.value==='lb'?val/w:val,w,mode.value==='lb'?val:null):'');}
+    el.currentCaseWeight=weight;
+    qty.oninput=showWeight;mode.onchange=()=>{const w=weight(),val=Number(qty.value);if(qty.value!==''&&Number.isFinite(val)&&w&&lastMode!==mode.value)qty.value=String(Number((mode.value==='lb'?val*w:val/w).toPrecision(12)));lastMode=mode.value;showWeight()};weightInput.oninput=showWeight;
+    function syncUnit(){const isOther=nu.value==='__other';el.querySelector('.dr-custom-unit-label').hidden=!isOther;custom.required=sel.value==='__new'&&isOther;if(sel.value==='__new')unit.value=isOther?custom.value.trim():nu.value;weightLabel.hidden=sel.value!=='__new'||!CW.isCase(unit.value);showWeight()}
+    function update(){const isNew=sel.value==='__new',product=productList.find(x=>String(x.id)===sel.value);newArea.hidden=!isNew;name.required=isNew;only.disabled=isNew||!product;if(isNew||!product)only.checked=false;unit.value=isNew?'':product?.unit||'';mode.value='stock';lastMode='stock';qty.value='';stock.textContent=isNew?'New product will be created with the received quantity.':product?'On hand: '+(CW.weight(product)?CW.summary(product.qty_on_hand??0,CW.weight(product)):(product.qty_on_hand??0)+' '+(product.unit||'')):'';
       syncUnit()}
     sel.onchange=update;nu.onchange=syncUnit;custom.oninput=syncUnit;
     el.querySelector('.dr-remove').onclick=()=>{el.remove();if(!lines.children.length)addLine()};
@@ -146,14 +152,14 @@
     try{
       if(!vendor||!receiver||!date||!time)throw Error('Enter vendor, full delivery date, time and receiver.');
       const selected=new Set(),pLines=[...lines.children].map(el=>{
-        const get=s=>el.querySelector(s),id=get('.dr-product').value,qty=Number(get('.dr-qty').value),u=get('.dr-unit').value.trim();
+        const get=s=>el.querySelector(s),id=get('.dr-product').value,qty=Number(get('.dr-qty').value),u=get('.dr-unit').value.trim(),weight=el.currentCaseWeight(),inputMode=weight?get('.dr-qty-mode').value:'stock';
         if(!id||!Number.isFinite(qty)||qty<=0||qty>1000000||!u)throw Error('Each line needs a product, positive quantity and valid stock unit.');
         if(id==='__new'){
           const name=get('.dr-name').value.trim();if(!name)throw Error('Enter the new product name.');const k='new:'+name.toLowerCase();if(selected.has(k))throw Error('Combine duplicate product lines.');selected.add(k);
-          return {item_id:null,name,quantity:qty,unit:u,inventory_type:get('.dr-type').value,category:get('.dr-category').value.trim(),brand:get('.dr-brand').value.trim(),sku:get('.dr-sku').value.trim(),receipt_only:false}
+          return {item_id:null,name,quantity:qty,unit:u,quantity_unit:inputMode,expected_case_weight:weight,pounds_per_case:weight,inventory_type:get('.dr-type').value,category:get('.dr-category').value.trim(),brand:get('.dr-brand').value.trim(),sku:get('.dr-sku').value.trim(),receipt_only:false}
         }
         if(selected.has(id))throw Error('Combine duplicate product lines.');selected.add(id);
-        return {item_id:Number(id),quantity:qty,unit:u,receipt_only:get('.dr-only').checked}
+        return {item_id:Number(id),quantity:qty,unit:u,quantity_unit:inputMode,expected_case_weight:weight,receipt_only:get('.dr-only').checked}
       });
       if(!pLines.length)throw Error('Add at least one product.');
       const count=pLines.filter(x=>!x.receipt_only).length;
@@ -170,6 +176,7 @@
       await Promise.allSettled([loadHistory(true),typeof loadAll==='function'?loadAll():Promise.resolve()]);
     }catch(err){setMessage(formMsg,errorMessage(err),true)}finally{setBusy(false)}
   });
+  function historyQuantity(z){if(z.weight_lb!=null)return CW.summary(z.quantity,z.pounds_per_case,z.weight_lb);if(CW.isCase(z.unit)){const current=(typeof itemById==='function'?itemById(z.item_id):null)||productList.find(x=>Number(x.id)===Number(z.item_id));const w=CW.weight(current);return w?CW.summary(z.quantity,w)+' · at current case weight':CW.cases(z.quantity);}return z.quantity+' '+z.unit;}
   const pageSize=25;
   async function loadHistory(reset=true){
     if(!activeUser)return;const generation=++loadGeneration,list=$('#drHistoryList');
@@ -181,7 +188,7 @@
       const rows=r.data||[];if(reset)list.replaceChildren();
       if(!rows.length&&reset){list.textContent='No direct deliveries recorded yet.';$('#drMore').hidden=true;return}
       for(const x of rows){
-        const entry=document.createElement('article');entry.className='dr-history-entry';const p=(x.lines||[]).map(z=>'<div>'+esc(z.item_name)+': <b>'+esc(z.quantity)+' '+esc(z.unit)+'</b>'+(z.stock_updated?'':' — receipt only')+'</div>').join('');
+        const entry=document.createElement('article');entry.className='dr-history-entry';const p=(x.lines||[]).map(z=>'<div>'+esc(z.item_name)+': <b>'+esc(historyQuantity(z))+'</b>'+(z.stock_updated?'':' — receipt only')+'</div>').join('');
         entry.innerHTML='<b>'+esc(x.vendor_name)+'</b> — '+esc(dateLabel(x.delivery_date))+' · '+esc(timeLabel(x.delivery_time))+' ET<div>Received by: '+esc(x.received_by)+'</div>'+(x.reference?'<div>Invoice / slip # '+esc(x.reference)+'</div>':'')+p+(x.notes?'<div style="white-space:pre-wrap">'+esc(x.notes)+'</div>':'')+(x.has_photo?'<button type="button" class="dr-show-photo">View Invoice Photo</button><div class="dr-photo-box"></div>':'');
         const b=entry.querySelector('.dr-show-photo');if(b)b.onclick=async()=>{const box=entry.querySelector('.dr-photo-box');if(box.firstChild){box.replaceChildren();b.textContent='View Invoice Photo';return}b.disabled=true;try{const a=await db.from('direct_inventory_deliveries').select('invoice_photo').eq('id',x.id).single();if(a.error)throw a.error;const src=a.data?.invoice_photo;if(!src||!/^data:image\/jpeg;base64,/.test(src))throw Error('Invoice photo unavailable.');const img=document.createElement('img');img.src=src;img.className='dr-image';img.alt='Invoice or delivery slip';box.appendChild(img);b.textContent='Hide Invoice Photo'}catch(err){setMessage(box,errorMessage(err),true)}finally{b.disabled=false}};
         list.appendChild(entry)
