@@ -52,6 +52,13 @@
   style.textContent='.ma-quick-stock{border-top:1px solid #d9dee7;margin-top:10px;padding-top:9px;text-align:left;cursor:default;font-size:13px}.ma-quick-stock>summary{cursor:pointer;color:var(--b,#1f4e78);font-weight:700;display:list-item}.ma-quick-stock .qs-fields{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}.ma-quick-stock label{display:block;font-size:12px;font-weight:600}.ma-quick-stock input,.ma-quick-stock select{width:100%;padding:6px;font-size:13px}.ma-quick-stock .qs-custom-wrap{grid-column:1/-1}.ma-quick-stock .qs-fields select{min-width:0}.ma-quick-stock .qs-unit-note{font-size:11px;color:#687386;margin:5px 0}.ma-quick-stock .qs-preview{padding:7px;border-radius:6px;background:#edf5fb;margin:6px 0;line-height:1.4}.ma-quick-stock .qs-msg{font-size:12px;margin:5px 0;overflow-wrap:anywhere}.ma-quick-stock .qs-entry{border-top:1px solid #e2e8ee;padding:6px 0;overflow-wrap:anywhere}.ma-quick-stock .qs-entry button{padding:3px 7px;font-size:12px;margin-top:4px}.ma-quick-stock .qs-save{width:100%;padding:7px}.ma-quick-stock .qs-history{margin-top:8px}.ma-quick-stock .qs-history summary{cursor:pointer;font-weight:600}.ma-quick-stock .qs-readonly{margin:7px 0;color:#687386}.ma-quick-stock [hidden]{display:none!important}';
   document.head.append(style);
   function panel(x,profile=false){
+    if(x.potato_kugel_pan_size){
+      const root=document.createElement('div');root.className='ma-quick-stock';root.dataset.stockItem=String(x.id);
+      const label=document.createElement('div');label.className='qs-readonly';label.textContent='Stock managed by Potato Kugel tracker';
+      const b=document.createElement('button');b.type='button';b.textContent='Open Potato Kugel tracker';b.style.width='100%';
+      b.onclick=e=>{e.stopPropagation();if(typeof window.maOpenPotatoKugel==='function')window.maOpenPotatoKugel();else alert('Open Kitchen → Potato Kugel.');};
+      root.addEventListener('click',e=>e.stopPropagation());root.append(label,b);return root;
+    }
     const id=String(x.id),key=id+(profile?'-profile':'-card');
     const d=draft.get(id)||{date:today(),mode:'used',unit:'stock',amount:'',choice:'',msg:''};draft.set(id,d);
     if(!config(x).some(([v,l,disabled])=>v===d.unit&&!disabled)){d.unit='stock';d.amount='';d.choice='';d.request=null;}
