@@ -43,7 +43,7 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
         const u=r.request().url();
         if(u.startsWith(new URL(url).origin+'/'))return r.continue();
         if(u.includes('supabase-js'))return r.fulfill({body:stub,contentType:'text/javascript'});
-        if(u.startsWith('https://api.open-meteo.com/v1/forecast'))return r.fulfill({contentType:'application/json',body:JSON.stringify(Array.from({length:2},()=>({current:{temperature_2m:33,apparent_temperature:26,weather_code:0,is_day:1,wind_speed_10m:5},daily:{temperature_2m_max:[42],temperature_2m_min:[27],precipitation_probability_max:[2]}}))) });
+        if(u.startsWith('https://api.open-meteo.com/v1/forecast'))return r.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(Array.from({length:2},()=>({current:{temperature_2m:33,apparent_temperature:26,weather_code:0,is_day:1,wind_speed_10m:5},daily:{temperature_2m_max:[42],temperature_2m_min:[27],precipitation_probability_max:[2]}}))) });
         return r.fulfill({body:r.request().resourceType()==='stylesheet'?'':'{}',contentType:r.request().resourceType()==='stylesheet'?'text/css':'application/json'});
       });
       const page=await ctx.newPage();
@@ -116,7 +116,9 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
         assert.equal(await target.locator('#systemAdministration').isVisible(),false);
         await checkContactCard(target,'123');
         const weather=target.locator('#maWeatherWidget');
-        await weather.locator('.ma-weather-card').first().waitFor({state:'visible',timeout:15000});
+        await weather.waitFor({state:'visible',timeout:15000});
+        if(await weather.locator('.ma-weather-card').count()===0){await weather.locator('#maWeatherRefresh').click({timeout:15000});}
+        try{await weather.locator('.ma-weather-card').first().waitFor({state:'visible',timeout:15000});}catch(e){console.error(name,'weather debug',JSON.stringify({text:await weather.innerText(),errors,alerts}));throw e;}
         assert.equal(await weather.locator('.ma-weather-card').count(),2);
         const yaker=weather.locator('#maYakerWeatherLink');
         assert.equal(await yaker.getAttribute('href'),'https://yakersweather.sites.tab.bot/');
