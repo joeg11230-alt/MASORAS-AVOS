@@ -41,7 +41,7 @@
       wrap=document.createElement('div');
       wrap.id='dashboardGreetingWrap';
       wrap.style.cssText='margin-top:6px;font-size:13px;opacity:.96';
-      wrap.innerHTML='<div id="dashboardGreeting" style="font-weight:800;font-size:15px"></div><div id="dashboardClock" style="font-weight:700;margin-top:3px"></div>';
+      wrap.innerHTML='<div id="dashboardGreeting" style="font-weight:800;font-size:15px"></div><div id="dashboardClock" style="font-weight:700;margin-top:3px"><span id="dashboardGregorianClock"></span> <bdi id="dashboardJewishDate" lang="he" dir="rtl" hidden></bdi></div>';
       const nameLine=document.querySelector('#dashboardUserName');
       if(nameLine)nameLine.style.display='none';
       (nameLine||brand).insertAdjacentElement('afterend',wrap);
@@ -60,7 +60,13 @@
     const locale=es?'es-US':'en-US';
     const time=now.toLocaleTimeString(locale,{hour:'numeric',minute:'2-digit',second:'2-digit'});
     const date=now.toLocaleDateString(locale,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
-    wrap.querySelector('#dashboardClock').textContent=`${time} · ${date}`;
+    wrap.querySelector('#dashboardGregorianClock').textContent=`${time} · ${date}`;
+    const jewish=window.maJewishDate?.format(now), hebrew=wrap.querySelector('#dashboardJewishDate');
+    hebrew.hidden=!jewish;
+    if(jewish){
+      hebrew.textContent=jewish.text;
+      hebrew.title=jewish.english+' — Lakewood, NJ (estimated sunset rollover)';
+    }
   }
 
   function start(){

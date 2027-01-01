@@ -96,3 +96,12 @@ header #maAppName.ma-expanded-wordmark .ma-word-tail {
     font-size: clamp(24px, 7.7vw, 29px);
   }
 }
+
+/* The Hebrew date stays next to the existing clock, wrapping naturally on touch devices. */
+header #dashboardGreetingWrap { right:28px; }
+header #dashboardClock { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; }
+header #dashboardJewishDate { color:#f9e8cb; font-size:14px; font-weight:700; white-space:nowrap; }
+header #dashboardJewishDate[hidden] { display:none; }
+@media screen and (max-width:660px) {
+  html:not(.ma-mobile) body > header { min-height:145px!important; }
+}

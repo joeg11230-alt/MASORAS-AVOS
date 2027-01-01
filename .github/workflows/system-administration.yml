@@ -1,9 +1,13 @@
 name: System Administration checks
 on:
   push:
-    branches: [ma-system-admin-20270101, main]
+    branches: [ma-system-admin-20270101, ma-hebrew-date-20270101, main]
     paths:
       - 'app.html'
+      - 'jewish-date.js'
+      - 'dashboard-greeting.js'
+      - 'ma-brand-2027.css'
+      - 'tests/jewish-date.test.cjs'
       - 'index.html'
       - 'user-permissions.js'
       - 'organization-home.js'
@@ -29,7 +33,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/mobile-compat.test.mjs
+      - run: node --test tests/mobile-compat.test.mjs tests/jewish-date.test.cjs
       - name: Install test browser
         run: |
           npm install --prefix "$RUNNER_TEMP/ma-browser" playwright@1.52.0 --no-audit --no-fund

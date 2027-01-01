@@ -22,6 +22,12 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
       await page.goto(url,{waitUntil:'domcontentloaded'});
       const target=mobile?page:page.frameLocator('#appframe');
       await target.locator(active?'#permissionRoleBadge':'#permissionSignout').waitFor({state:'attached',timeout:20000});
+      if(active){
+        const date=target.locator('#dashboardJewishDate');await date.waitFor({state:'visible',timeout:15000});
+        const text=await date.textContent();assert.match(text,/[א-ת].*ה׳[א-ת״]+$/);
+        assert.ok((await target.locator('#dashboardGregorianClock').textContent()).match(/\d:\d{2}/));
+        assert.equal(await date.evaluate(el=>{const a=el.getBoundingClientRect(),b=document.querySelector('header').getBoundingClientRect();return a.bottom<=b.bottom+1&&a.right<=b.right+1&&a.left>=b.left-1}),true,'Hebrew date fits in the header');
+      }
       if(role==='owner'&&active){
         const admin=target.locator('nav .tab[data-tab="systemAdministration"]');
         await target.locator('#systemAdministration #maAppBrandSettings').waitFor({state:'attached'});
