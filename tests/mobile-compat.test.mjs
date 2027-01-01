@@ -44,7 +44,7 @@ test('mobile opens top-level app and preserves sign-in callback query/hash',()=>
 });
 test('desktop remains on existing iframe route',()=>{
   const s=simulated();let redirect=false;s.context.location={replace:()=>redirect=true};
-  vm.runInNewContext(index,s.context);assert.equal(redirect,false);assert.match(read('index.html'),/<iframe id="appframe" src="app\.html\?build=.*?" title="Masoras Avos" allow="camera"/);
+  vm.runInNewContext(index,s.context);assert.equal(redirect,false);assert.match(read('index.html'),/<iframe id="appframe" src="app\.html\?build=.*?" title="MA Central" allow="camera"/);
 });
 test('standard photos are not recompressed; unsupported format conversion reports a readable error',async()=>{
   const s=simulated({ua:'iPhone',points:5,coarse:true});vm.runInNewContext(bootstrap,s.context);

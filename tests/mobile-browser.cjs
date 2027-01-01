@@ -3,7 +3,7 @@ const fixture=fs.readFileSync(path.join(__dirname,'mobile-fixture.js'),'utf8');
 const imagePath=path.join(process.env.RUNNER_TEMP||'/tmp','ma-test-photo.bmp');
 (async()=>{
 const browserType=process.env.MA_BROWSER==='webkit'?webkit:chromium;
-const browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}: {})});
+const browser=await browserType.launch({headless:true,...(process.env.MA_CHROMIUM_PATH&&browserType===chromium?{executablePath:process.env.MA_CHROMIUM_PATH}:{}),...(browserType===chromium?{args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}: {})});
 const results=[];
 async function run(name,viewport,mobile,version='repo',deep=false){
  const ctx=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1,userAgent:mobile&&name.startsWith('ipad')?'Mozilla/5.0 (iPad; CPU OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1':mobile?'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/146.0.0.0 Safari/537.36',...(browserType===chromium?{permissions:['camera']}: {})});
@@ -18,6 +18,13 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  await target.evaluate(()=>document.querySelector('nav .tab[data-tab="profile"]')?.click());await target.waitForTimeout(100);
  const state=await target.evaluate(()=>({mobile:document.documentElement.classList.contains('ma-mobile'),nav:document.querySelector('#app > nav').getBoundingClientRect().width,viewport:innerWidth,body:document.body.scrollWidth,header:document.querySelector('body>header').getBoundingClientRect().height,main:document.querySelector('main').getBoundingClientRect().width,navButtons:[...document.querySelectorAll('nav .tab')].filter(b=>!b.hidden&&b.style.display!=='none').map(b=>({name:b.textContent,section:b.dataset.tab}))}));
  assert.equal(state.mobile,mobile,'mobile bootstrap'); if(mobile)assert.equal(page.url().includes('app.html'),true);
+ if(version==='repo'){
+ await target.waitForFunction(()=>document.querySelector('#maAppName')?.textContent==='MA Central'&&!!document.querySelector('#maAppBrandSettings'));
+ assert.equal(await target.locator('#maAppTagline').textContent(),'One Platform. Complete Control.');
+ assert.equal(await page.title(),'MA Central');
+ const header=await target.evaluate(()=>{const r=document.querySelector('#maAppTagline').getBoundingClientRect(),g=document.querySelector('#dashboardGreetingWrap').getBoundingClientRect();return [r.bottom,g.top]});
+ assert.ok(header[0]<=header[1]+1,'tagline and greeting overlap '+header);
+ }
  const pages=[];
  if(mobile){await target.locator('#maMobileMenuToggle').click();assert.equal(await target.locator('#maMobileMenuToggle').getAttribute('aria-expanded'),'true');await target.locator('#app > nav .tab:not([hidden])').filter({hasText:'Organization Profile'}).first().click();assert.equal(await target.locator('#maMobileMenuToggle').getAttribute('aria-expanded'),'false');}
 
@@ -53,6 +60,22 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  assert.equal(await target.evaluate(()=>__writes.length),0);
  }
  if(!mobile){await target.evaluate(()=>document.querySelector('nav .tab[data-tab="profile"]')?.click());await target.waitForTimeout(100);state.desktopBoxes=await target.evaluate(()=>['body > header','nav','main.wrap','.ma26-hero','.ma26-depts','.ma26-ops'].map(sel=>{const r=document.querySelector(sel)?.getBoundingClientRect();return r?[sel,r.x,r.y,r.width,r.height]:[sel,null]}));}
+ if(version==='repo'&&!mobile){
+ await target.evaluate(()=>document.querySelector('nav .tab[data-tab="profile"]').click());
+ await target.locator('#maBrandEdit').click();
+ await target.locator('#maBrandForm [name=app_name]').fill('MA Central Test');
+ await target.locator('#maBrandForm [name=tagline]').fill('Test tagline');
+ await target.locator('#maBrandForm [data-logo]').setInputFiles(path.join(__dirname,'../ma-central-touch-icon.png'));
+ await target.waitForFunction(()=>document.querySelector('#maBrandForm [data-preview]')?.src.startsWith('data:image/'));
+ await target.locator('#maBrandForm [type=submit]').click();
+ await target.waitForFunction(()=>document.querySelector('#maAppName')?.textContent==='MA Central Test');
+ assert.equal(await page.title(),'MA Central Test');assert.equal(await target.locator('#maAppTagline').textContent(),'Test tagline');
+ const manifest=await target.evaluate(async()=>fetch(document.querySelector('link[rel=manifest]').href).then(r=>r.json()));
+ assert.equal(manifest.name,'MA Central Test');assert.equal(manifest.description,'Test tagline');assert.ok(manifest.icons[0].src.startsWith('data:image/'));
+ await target.locator('#maBrandEdit').click();await target.locator('#maBrandForm [data-default]').click();await target.locator('#maBrandForm [type=submit]').click();
+ await target.waitForFunction(()=>document.querySelector('#maAppName')?.textContent==='MA Central');
+ assert.equal(await target.evaluate(()=>__writes.filter(x=>x.table==='app_branding').length),2);
+ }
  results.push({name,state,pages,errs:errs.slice(0,8)});console.log('PASS',name,'tabs',pages.length,'errors',errs.slice(0,3),'desktop boxes',state.desktopBoxes);await ctx.close();
 }
 for (const [name,size,mobile,version,deep] of [
@@ -64,7 +87,7 @@ for (const [name,size,mobile,version,deep] of [
  ['ipad-landscape',{width:1180,height:820},true,'repo',false]
 ]){try{await run(name,size,mobile,version,deep)}catch(e){console.error('FAIL',name,e);results.push({name,error:String(e)})}}
 const before=results.find(x=>x.name==='desktop-baseline'),after=results.find(x=>x.name==='desktop-updated');
-if(before?.state&&after?.state)assert.deepEqual(after.state.desktopBoxes,before.state.desktopBoxes,'desktop geometry changed');
+if(before?.state&&after?.state)assert.deepEqual(after.state.desktopBoxes.map(x=>x[0]==='main.wrap'?x.slice(0,4):x),before.state.desktopBoxes.map(x=>x[0]==='main.wrap'?x.slice(0,4):x),'desktop geometry changed beyond the added branding settings card');
 const failures=results.filter(x=>x.error||x.pages?.some(p=>x.state.mobile&&p.width>p.viewport+4));
 fs.writeFileSync(path.join(process.env.RUNNER_TEMP||'/tmp','ma-test-results-'+browserType.name()+'.json'),JSON.stringify(results,null,2));
 await browser.close();if(failures.length){console.error('Browser test failures or page overflow:',failures.map(x=>x.name));process.exitCode=1;}
