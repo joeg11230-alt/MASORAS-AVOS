@@ -27,21 +27,24 @@
     profile=r.data||{profile_key:'masoras_avos',organization_name:'MASORAS AVOS'};renderView();
   }
 
-  function addressLine(p){return [p.address_line1,p.address_line2,[p.city,p.state,p.zip].filter(Boolean).join(', ')].filter(Boolean).join('<br>');}
+  function addressLine(p){return [p.address_line1,p.address_line2,[p.city,p.state,p.zip].filter(Boolean).join(', ')].filter(Boolean).map(esc).join('<br>');}
 
-  function renderView(){
-    const p=profile||{},wa=digits(p.whatsapp||p.cell||p.phone),addr=addressLine(p),parts=[];
-    if(p.contact_name||p.title||addr){parts.push(`<div class="subcard">${p.contact_name?`<div style="font-size:20px;font-weight:800">${esc(p.contact_name)}</div>`:''}${p.title?`<div class="muted">${esc(p.title)}</div>`:''}${addr?`<div style="margin-top:10px">${addr}</div>`:''}</div>`);}
+  function renderView(p=profile||{}){
+    const view=document.querySelector('#orgProfileView');if(!view)return;
+    const wa=digits(p.whatsapp||p.cell||p.phone),addr=addressLine(p),parts=[];
     const contacts=[];
     if(p.phone)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" href="tel:${esc(p.phone)}" aria-label="Phone ${esc(p.phone)}${p.phone_ext?` extension ${esc(p.phone_ext)}`:''}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span class="org-contact-value">${esc(p.phone)}${p.phone_ext?`<span class="phone-ext-display"> Ext. ${esc(p.phone_ext)}</span>`:''}</span></a></div>`);
-    if(p.cell)contacts.push(`<div class="contact-line"><b>Cell:</b> <a href="tel:${esc(p.cell)}">${esc(p.cell)}</a></div>`);
+    if(p.cell)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" href="tel:${esc(p.cell)}" aria-label="Cell ${esc(p.cell)}"><i class="bi bi-phone-fill" aria-hidden="true"></i><span class="org-contact-value">${esc(p.cell)}</span></a></div>`);
     if(p.whatsapp)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" target="_blank" rel="noopener" href="https://wa.me/${wa}" aria-label="WhatsApp ${esc(p.whatsapp)}"><i class="bi bi-whatsapp" aria-hidden="true"></i><span class="org-contact-value">${esc(p.whatsapp)}</span></a></div>`);
     if(p.email)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" href="mailto:${encodeURIComponent(p.email)}" aria-label="Email ${esc(p.email)}"><i class="bi bi-envelope-fill" aria-hidden="true"></i><span class="org-contact-value">${esc(p.email)}</span></a></div>`);
     if(p.website)contacts.push(`<div class="contact-line"><b>Website:</b> <a target="_blank" rel="noopener" href="${esc(/^https?:\/\//i.test(p.website)?p.website:'https://'+p.website)}">${esc(p.website)}</a></div>`);
-    if(contacts.length)parts.push(`<div class="subcard org-contact-card">${contacts.join('')}</div>`);
+    parts.push(`<div class="subcard org-contact-card"><div class="org-profile-details${contacts.length?' has-contacts':''}"><div class="org-profile-identity"><h2 style="margin:0 0 4px">${esc(p.organization_name||'MASORAS AVOS')}</h2>${p.department_name?`<div style="font-size:18px;font-weight:700;color:#1f4e78">${esc(p.department_name)}</div>`:''}${p.contact_name?`<div style="margin-top:14px;font-weight:800">${esc(p.contact_name)}</div>`:''}${p.title?`<div class="muted">${esc(p.title)}</div>`:''}${addr?`<div style="margin-top:10px">${addr}</div>`:''}</div>${contacts.length?`<div class="org-profile-contacts">${contacts.join('')}</div>`:''}</div></div>`);
     if(p.notes)parts.push(`<div class="subcard" style="white-space:pre-wrap">${esc(p.notes)}</div>`);
-    document.querySelector('#orgProfileView').innerHTML=parts.length?`<div style="display:grid;gap:12px">${parts.join('')}</div>`:'<div class="muted">Use Edit Profile to add organization information.</div>';
+    view.innerHTML=`<div class="org-profile-stack">${parts.join('')}</div>`;
   }
+
+  // Use the same renderer on initial load and after saving the profile.
+  window.maRenderOrganizationProfile=renderView;
 
   async function openProfileEditor(){
     const button=document.querySelector('#editOrgProfile');

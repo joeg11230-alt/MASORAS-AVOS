@@ -1,7 +1,7 @@
 name: System Administration checks
 on:
   push:
-    branches: [ma-system-admin-20270101, ma-hebrew-date-20270101, ma-profile-bar-20270101, ma-contact-icons-20270101, main]
+    branches: [ma-system-admin-20270101, ma-hebrew-date-20270101, ma-profile-bar-20270101, ma-contact-icons-20270101, ma-profile-cleanup-20270101, main]
     paths:
       - 'app.html'
       - 'jewish-date.js'
@@ -10,6 +10,7 @@ on:
       - 'tests/jewish-date.test.cjs'
       - 'index.html'
       - 'user-permissions.js'
+      - 'user-language.js'
       - 'masoras-profile.js'
       - 'profile-save-fix.js'
       - 'app-redesign.js'

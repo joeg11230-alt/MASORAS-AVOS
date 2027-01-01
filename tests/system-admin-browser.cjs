@@ -10,8 +10,12 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
     const card=target.locator('#orgProfileView .org-contact-card');
     await card.waitFor({state:'visible',timeout:15000});
     assert.equal(await card.count(),1);
-    assert.doesNotMatch(await card.innerText(),/Contact Information|Phone:|WhatsApp:|Email:/);
-    assert.match(await card.innerText(),/Cell:\s*555-0101/);
+    assert.doesNotMatch(await card.innerText(),/Contact Information|Phone:|Cell:|WhatsApp:|Email:/);
+    assert.match(await card.innerText(),/MASORAS AVOS/);
+    assert.match(await card.innerText(),/Test Owner/);
+    assert.match(await card.innerText(),/Test Address/);
+    const cell=card.locator('a[href="tel:555-0101"]');
+    assert.equal(await cell.locator('.bi-phone-fill').count(),1);assert.equal((await cell.innerText()).trim(),'555-0101');
     const phone=card.locator('a[href="tel:555-0100"]');
     assert.equal(await phone.locator('.bi-telephone-fill').count(),1);
     assert.match(await phone.innerText(),new RegExp('555-0100\\s*Ext\\. '+extension));
@@ -47,11 +51,17 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
       }
       if(active){
         const edit=target.locator('#editOrgProfile');
+        const lang=target.locator('#accountActions #userLanguageSelect');
+        await lang.waitFor({state:'visible'});
+        assert.equal(await target.locator('#userLanguageSelect').count(),1);
+        assert.equal(await target.locator('#userLanguageBox,#languageLabel,#profile #userLanguageSelect').count(),0);
+        assert.equal(await lang.evaluate(s=>s.previousElementSibling?.id==='permissionRoleBadge'&&s.nextElementSibling?.id==='editOrgProfile'),true,'language selector between role badge and Edit Profile');
+        assert.equal(await lang.evaluate(s=>{const r=s.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}),true,'language selector fits account bar');
         assert.equal(await target.locator('#profile #editOrgProfile,#ma26EditProfile').count(),0,'old profile edit buttons removed');
         const allowed=role==='owner'||(role==='editor'&&profileAccess);
         if(allowed){
           await edit.waitFor({state:'visible',timeout:15000});
-          assert.equal(await edit.evaluate(b=>b.previousElementSibling?.id==='permissionRoleBadge'&&b.nextElementSibling?.id==='signout'),true,'Edit Profile between role badge and Sign Out');
+          assert.equal(await edit.evaluate(b=>b.previousElementSibling?.id==='userLanguageSelect'&&b.nextElementSibling?.id==='signout'),true,'Edit Profile between language and Sign Out');
           assert.equal(await edit.evaluate(b=>{const r=b.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}),true,'button fits in account bar');
         }else{await edit.waitFor({state:'hidden'});}
       }
@@ -91,6 +101,13 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
         assert.equal(await target.locator('#profile').evaluate(s=>s.classList.contains('active')),true);
         assert.equal(await target.locator('#systemAdministration').isVisible(),false);
         await checkContactCard(target,'123');
+        assert.equal(await target.locator('#accountActions #userLanguageSelect').count(),1);
+        if(!mobile){
+          const language=target.locator('#userLanguageSelect');
+          await language.selectOption('es');await target.locator('html[lang="es"]').waitFor({state:'attached'});
+          await language.selectOption('en');await target.locator('html[lang="en"]').waitFor({state:'attached'});
+          assert.deepEqual(await language.evaluate(()=>window.__languageChanges),['es','en']);
+        }
         if(!mobile){
           // Saving through the relocated editor writes only to the mocked organization profile.
           await target.locator('#editOrgProfile').click();await target.locator('#orgProfileModal.show').waitFor({state:'visible'});
