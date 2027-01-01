@@ -20,9 +20,17 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  const state=await target.evaluate(()=>({mobile:document.documentElement.classList.contains('ma-mobile'),nav:document.querySelector('#app > nav').getBoundingClientRect().width,viewport:innerWidth,body:document.body.scrollWidth,header:document.querySelector('body>header').getBoundingClientRect().height,main:document.querySelector('main').getBoundingClientRect().width,navButtons:[...document.querySelectorAll('nav .tab')].filter(b=>!b.hidden&&b.style.display!=='none').map(b=>({name:b.textContent,section:b.dataset.tab}))}));
  assert.equal(state.mobile,mobile,'mobile bootstrap'); if(mobile)assert.equal(page.url().includes('app.html'),true);
  if(version==='repo'){
- await target.waitForFunction(()=>document.querySelector('#maAppName')?.textContent==='MA Central'&&!!document.querySelector('#maAppBrandSettings'));
+ await target.waitForFunction(()=>document.querySelector('#maAppName')?.textContent==='Masoras Avos Central'&&!!document.querySelector('#maAppBrandSettings'));
  assert.equal(await target.locator('#maAppTagline').textContent(),'One Platform. Complete Control.');
  assert.equal(await page.title(),'MA Central');
+ assert.equal(await target.locator('#maAppName').getAttribute('aria-label'),'MA Central — Masoras Avos Central');
+ assert.deepEqual(await target.locator('#maAppName .ma-word-initial').allTextContents(),['M','A']);
+ assert.deepEqual(await target.locator('#maAppName .ma-word-tail').allTextContents(),['asoras','vos']);
+ await target.evaluate(()=>document.fonts.ready);
+ assert.equal(await target.evaluate(()=>document.fonts.check('800 20px Outfit')&&document.fonts.check('600 18px "Dancing Script"')),true);
+ const year=await target.evaluate(()=>Math.max(2027,new Date().getFullYear()).toString());
+ assert.ok((await target.locator('#profile .masorasCopyrightBrand').first().textContent()).includes(year));
+ assert.ok((await target.locator('#profile .masoras-powered-brand').first().textContent()).includes(year));
  const header=await target.evaluate(()=>{const r=document.querySelector('#maAppTagline').getBoundingClientRect(),g=document.querySelector('#dashboardGreetingWrap').getBoundingClientRect();return [r.bottom,g.top]});
  assert.ok(header[0]<=header[1]+1,'tagline and greeting overlap '+header);
  }
@@ -87,7 +95,7 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  const manifest=await target.evaluate(async()=>fetch(document.querySelector('link[rel=manifest]').href).then(r=>r.json()));
  assert.equal(manifest.name,'MA Central Test');assert.equal(manifest.description,'Test tagline');assert.ok(manifest.icons[0].src.startsWith('data:image/'));
  await target.locator('#maBrandEdit').click();await target.locator('#maBrandForm [data-default]').click();await target.locator('#maBrandForm [type=submit]').click();
- await target.waitForFunction(()=>document.querySelector('#maAppName')?.textContent==='MA Central');
+ await target.waitForFunction(()=>document.querySelector('#maAppName')?.textContent==='Masoras Avos Central');
  assert.equal(await target.evaluate(()=>__writes.filter(x=>x.table==='app_branding').length),2);
  }
  results.push({name,state,pages,errs:errs.slice(0,8)});console.log('PASS',name,'tabs',pages.length,'errors',errs.slice(0,3),'desktop boxes',state.desktopBoxes);await ctx.close();

@@ -1,7 +1,7 @@
 (()=>{
   const defaults={app_name:'MA Central',tagline:'One Platform. Complete Control.',icon_data:null};
   let brand={...defaults},applying=false,owner=false,loaded=false,loading=false;
-  const build='20261231-photo-studio-v1';
+  const build='20261231-brand-polish-v1';
   const base=new URL('./',location.href);
   const icon512=new URL('ma-central-icon-512.png',base).href;
   const icon192=new URL('ma-central-icon-192.png',base).href;
@@ -9,6 +9,23 @@
   const validIcon=x=>typeof x==='string'&&x.length<=800000&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(x);
   const icon=()=>brand.icon_data||icon512;
   const visualName=()=>brand.app_name;
+  // The default visual wordmark expands the initials; the installed app name stays MA Central.
+  function renderWordmark(el){
+    const name=visualName();
+    if(el.dataset.maWordmark===name&&el.childNodes.length)return;
+    el.dataset.maWordmark=name;
+    el.classList.toggle('ma-expanded-wordmark',name===defaults.app_name);
+    if(name!==defaults.app_name){el.textContent=name;el.removeAttribute('aria-label');return;}
+    el.setAttribute('aria-label','MA Central — Masoras Avos Central');
+    const part=(initial,tail)=>{
+      const word=document.createElement('span');word.className='ma-word-part';
+      const cap=document.createElement('span');cap.className='ma-word-initial';cap.textContent=initial;
+      const rest=document.createElement('span');rest.className='ma-word-tail';rest.textContent=tail;
+      word.append(cap,rest);return word;
+    };
+    const central=document.createElement('span');central.className='ma-word-central';central.textContent='Central';
+    el.replaceChildren(part('M','asoras'),document.createTextNode(' '),part('A','vos'),document.createTextNode(' '),central);
+  }
   const manifests=new WeakMap();
   function updateMeta(doc){
     doc.title=visualName();
@@ -53,7 +70,7 @@
           h2.style.cssText='position:absolute;left:28px;right:28px;top:12px;margin:0;padding:0;border:0;background:transparent!important;box-shadow:none!important;font-size:29px;line-height:1.1;font-weight:900;letter-spacing:1.4px;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.18);';
           let name=h2.querySelector('#maAppName'),tag=h2.querySelector('#maAppTagline');
           if(!name||!tag){h2.replaceChildren();name=document.createElement('span');name.id='maAppName';tag=document.createElement('span');tag.id='maAppTagline';h2.append(name,tag);}
-          name.textContent=visualName();tag.textContent=brand.tagline;tag.hidden=!brand.tagline;
+          renderWordmark(name);tag.textContent=brand.tagline;tag.hidden=!brand.tagline;
         }
         if(!document.querySelector('#masorasHeaderCleanStyle')){
           const s=document.createElement('style');s.id='masorasHeaderCleanStyle';
@@ -66,9 +83,9 @@
       if(auth){
         let box=auth.querySelector('.login-brand');
         if(!box){box=document.createElement('div');box.className='login-brand';box.style.cssText='text-align:center;margin-bottom:18px;overflow-wrap:anywhere';auth.insertBefore(box,auth.querySelector('h3')||auth.firstChild);}
-        if(!box.querySelector('[data-ma-login-name]'))box.innerHTML='<img data-ma-login-icon alt="" width="88" height="88" style="border-radius:16px;object-fit:contain"><div data-ma-login-name style="font-size:28px;font-weight:800;letter-spacing:.5px"></div><div data-ma-login-tagline style="font-size:14px;color:#52677c;margin-top:4px"></div>';
+        if(!box.querySelector('[data-ma-login-name]'))box.innerHTML='<img data-ma-login-icon alt="" width="88" height="88" style="border-radius:16px;object-fit:contain"><div data-ma-login-name></div><div data-ma-login-tagline></div>';
         box.querySelector('[data-ma-login-icon]').src=icon();
-        box.querySelector('[data-ma-login-name]').textContent=visualName();
+        renderWordmark(box.querySelector('[data-ma-login-name]'));
         box.querySelector('[data-ma-login-tagline]').textContent=brand.tagline;
       }
       const shown=document.querySelector('#maBrandCurrent');
