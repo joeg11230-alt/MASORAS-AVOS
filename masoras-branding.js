@@ -1,6 +1,6 @@
 (()=>{
   const defaults={app_name:'MA Central',tagline:'One Platform. Complete Control.',icon_data:null};
-  let brand={...defaults},applying=false,owner=false,loaded=false,loading=false;
+  let brand={...defaults},applying=false,owner=false,loaded=false,loading=false,ownerCheck=0;
   const build='20261231-brand-polish-v2';
   const base=new URL('./',location.href);
   const crest512=new URL('ma-central-icon-512.png',base).href;
@@ -104,9 +104,10 @@
     try{const r=await db.from('app_branding').select('app_name,tagline,icon_data').eq('singleton',true).maybeSingle();if(!r.error&&adopt(r.data))loaded=true;}catch{}finally{loading=false}
   }
   async function checkOwner(){
-    owner=false;
-    try{const {data:{session}}=await db.auth.getSession();if(session){const r=await db.rpc('current_app_role');owner=!r.error&&r.data==='owner';}}catch{}
-    ensureSettings();
+    const check=++ownerCheck;let verified=false;
+    try{const {data:{session}}=await db.auth.getSession();if(session){const r=await db.rpc('current_app_role');verified=!r.error&&r.data==='owner';}}catch{}
+    if(check===ownerCheck){owner=verified;ensureSettings();}
+    return verified;
   }
   async function prepareIcon(file){
     if(!file||!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>12000000)throw Error('Choose a PNG, JPG or WebP logo under 12 MB.');
@@ -126,8 +127,9 @@
     root.appendChild(card);card.querySelector('#maBrandEdit').onclick=openEditor;applyBranding();
   }
   async function openEditor(){
-    await refresh();
-    if(!owner||!document.querySelector('#systemAdministration.active')||!loaded){alert('Branding settings could not be loaded. Please try again.');return;}
+    if(!document.querySelector('#systemAdministration.active'))return;
+    const verified=await checkOwner();await refresh();
+    if(!verified||!document.querySelector('#systemAdministration.active')||!loaded){alert('Branding settings could not be loaded. Please try again.');return;}
     let dialog=document.querySelector('#maBrandModal');if(dialog)dialog.remove();
     dialog=document.createElement('div');dialog.className='modal show';dialog.id='maBrandModal';
     dialog.innerHTML='<div class="box" style="max-width:560px"><div class="queue-title"><h3>App Branding</h3><button type="button" data-close>Close</button></div><form id="maBrandForm" style="display:grid;gap:12px"><label>App name<input name="app_name" maxlength="32" required></label><label>Tagline<input name="tagline" maxlength="80"></label><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><img data-preview alt="App icon preview" width="100" height="100" style="object-fit:contain;border:1px solid #d9dee7;border-radius:16px"><label style="flex:1;min-width:0">App icon<input type="file" accept="image/png,image/jpeg,image/webp" data-logo></label></div><div class="row"><button type="button" data-navy>Use Midnight Navy icon</button><button type="button" data-crest>Use original school crest</button></div><button type="button" data-default>Restore current MA Central defaults</button><p class="muted" style="margin:0">Changes are shared across devices. Existing Home Screen shortcuts may need to be re-added to update the icon or name.</p><div class="row" style="justify-content:flex-end"><button type="button" data-cancel>Cancel</button><button class="primary" type="submit">Save Branding</button></div><p data-message role="status" class="muted" style="margin:0"></p></form></div>';

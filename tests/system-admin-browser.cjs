@@ -17,7 +17,9 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
         if(u.includes('supabase-js'))return r.fulfill({body:stub,contentType:'text/javascript'});
         return r.fulfill({body:r.request().resourceType()==='stylesheet'?'':'{}',contentType:r.request().resourceType()==='stylesheet'?'text/css':'application/json'});
       });
-      const page=await ctx.newPage();await page.goto(url,{waitUntil:'domcontentloaded'});
+      const page=await ctx.newPage();
+      const errors=[],alerts=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',async d=>{alerts.push(d.message());await d.accept()});
+      await page.goto(url,{waitUntil:'domcontentloaded'});
       const target=mobile?page:page.frameLocator('#appframe');
       await target.locator(active?'#permissionRoleBadge':'#permissionSignout').waitFor({state:'attached',timeout:20000});
       if(role==='owner'&&active){
@@ -37,8 +39,9 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
         await target.locator('#maDeviceCheckDialog[open]').waitFor({state:'visible'});
         await target.locator('#maDeviceCheckDialog [data-close]').click();
         await target.locator('#maDeviceCheckDialog').waitFor({state:'detached'});
+        assert.equal(await target.locator('#systemAdministration').evaluate(s=>s.classList.contains('active')),true,'admin should remain active after diagnostics');
         await target.locator('#maBrandEdit').click();
-        await target.locator('#maBrandModal.show').waitFor({state:'visible'});
+        try{await target.locator('#maBrandModal.show').waitFor({state:'visible',timeout:5000});}catch(err){console.error(name,'branding debug',JSON.stringify({alerts,errors,state:await target.locator('#app').evaluate(()=>({active:document.querySelector('main .section.active')?.id,modal:!!document.querySelector('#maBrandModal'),card:!!document.querySelector('#maBrandEdit'),reads:window.__reads?.filter(x=>x==='app_branding').length}))}));throw err;}
         await target.locator('#maBrandModal [data-close]').click();
         await target.locator('#addPermissionUser').click();
         await target.locator('#inviteUserModal.show').waitFor({state:'visible'});
