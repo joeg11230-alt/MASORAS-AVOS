@@ -128,9 +128,11 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
         const credits=weather.locator('.ma-weather-data-credits');
         assert.equal(await credits.evaluate(el=>el.open),false);
         await credits.locator('summary').click();
-        assert.equal(await credits.locator('a[href="https://open-meteo.com/"]').isVisible(),true);
+        await credits.locator('a[href="https://open-meteo.com/"]').waitFor({state:'visible',timeout:5000});
+        assert.equal(await credits.evaluate(el=>el.open),true);
         assert.equal(await credits.locator('a[href="https://open-meteo.com/en/license"]').isVisible(),true);
         await credits.locator('summary').click();
+        await credits.locator('a[href="https://open-meteo.com/"]').waitFor({state:'hidden',timeout:5000});
         assert.equal(await target.locator('#accountActions #userLanguageSelect').count(),1);
         if(!mobile){
           const language=target.locator('#userLanguageSelect');
