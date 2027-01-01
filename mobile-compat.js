@@ -2,12 +2,12 @@
 (()=>{
   'use strict';
   const apple=/iPad|iPhone|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  const touch=navigator.maxTouchPoints>0&&matchMedia('(pointer: coarse)').matches;
+  const touch=/Android|Mobile|Tablet/i.test(navigator.userAgent)&&navigator.maxTouchPoints>0&&matchMedia('(pointer: coarse)').matches;
   if(!apple&&!touch)return;
   const root=document.documentElement;
   root.classList.add('ma-mobile');
   document.querySelector('meta[name=viewport]')?.setAttribute('content','width=device-width,initial-scale=1,viewport-fit=cover');
-  const css=document.createElement('link');css.rel='stylesheet';css.href='mobile-compat.css?build=20261231-mobile-v1';document.head.append(css);
+  const css=document.createElement('link');css.rel='stylesheet';css.href='mobile-compat.css?build=20261231-mobile-v2';document.head.append(css);
   const nav=document.querySelector('#app > nav');
   if(nav){
     nav.id=nav.id||'maMobileNav';const menu=document.createElement('div');menu.id='maMobileMenu';

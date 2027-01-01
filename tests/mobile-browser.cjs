@@ -6,12 +6,16 @@ const browserType=process.env.MA_BROWSER==='webkit'?webkit:chromium;
 const browser=await browserType.launch({headless:true,...(browserType===chromium?{args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}: {})});
 const results=[];
 async function run(name,viewport,mobile,version='repo',deep=false){
- const ctx=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1,userAgent:mobile?'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/146.0.0.0 Safari/537.36',...(browserType===chromium?{permissions:['camera']}: {})});
+ const ctx=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1,userAgent:mobile&&name.startsWith('ipad')?'Mozilla/5.0 (iPad; CPU OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1':mobile?'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/146.0.0.0 Safari/537.36',...(browserType===chromium?{permissions:['camera']}: {})});
  await ctx.route('**/*',async r=>{let u=r.request().url();if(u.includes('127.0.0.1'))return r.continue();if(u.includes('supabase-js'))return r.fulfill({body:fixture,contentType:'text/javascript'});if(u.includes('zxing-browser'))return r.fulfill({body:"window.ZXingBrowser={BrowserMultiFormatReader:class{async decodeFromStream(s,v,cb){const c={stop(){s.getTracks().forEach(t=>t.stop())}};setTimeout(()=>cb({getText:()=> 'INV-12345'},null,c),50);return c}async decodeFromImageUrl(){return {getText:()=> 'INV-12345'}}}}",contentType:'text/javascript'});if(u.includes('tesseract.min.js'))return r.fulfill({body:"window.Tesseract={createWorker:async()=>({recognize:async()=>({data:{text:'Invoice # INV-12345\\nInvoice total: 18.00'}}),terminate:async()=>{}})}",contentType:'text/javascript'});if(r.request().resourceType()==='stylesheet')return r.fulfill({body:'',contentType:'text/css'});return r.fulfill({body:'{}',contentType:'application/json'})});
  const page=await ctx.newPage(),errs=[];page.on('pageerror',e=>errs.push(e.message));page.on('dialog',d=>d.accept());await page.goto('http://127.0.0.1:8765/'+version+'/index.html',{waitUntil:'domcontentloaded'});
- let frame=mobile?page:page.frameLocator('#appframe');await frame.locator('#ma26ProfileMount').waitFor({timeout:20000});
+ let frame=mobile?page:page.frameLocator('#appframe');await frame.locator('nav .tab[data-tab="profile"]').waitFor({state:'attached',timeout:20000});
  const target=mobile?page:page.frames().find(f=>f.url().includes('/app.html'));
- await target.waitForTimeout(1700);
+ await target.waitForTimeout(1900);
+ const authState=await target.evaluate(()=>({hidden:document.querySelector('#app')?.hidden,auth:document.querySelector('#auth')?.hidden,active:document.querySelector('main .section.active')?.id,reads:window.__reads?.length,role:document.querySelector('#permissionRoleBadge')?.textContent,nav:document.querySelector('nav')?.children.length}));
+ console.log('PAGE',name,JSON.stringify(authState),'errors:',errs.slice(0,4));
+ assert.equal(authState.hidden,false,'mock login should show app');assert.ok(authState.reads>0,'fixture should load data');
+ await target.evaluate(()=>document.querySelector('nav .tab[data-tab="profile"]')?.click());await target.waitForTimeout(100);
  const state=await target.evaluate(()=>({mobile:document.documentElement.classList.contains('ma-mobile'),nav:document.querySelector('#app > nav').getBoundingClientRect().width,viewport:innerWidth,body:document.body.scrollWidth,header:document.querySelector('body>header').getBoundingClientRect().height,main:document.querySelector('main').getBoundingClientRect().width,navButtons:[...document.querySelectorAll('nav .tab')].filter(b=>!b.hidden&&b.style.display!=='none').map(b=>({name:b.textContent,section:b.dataset.tab}))}));
  assert.equal(state.mobile,mobile,'mobile bootstrap'); if(mobile)assert.equal(page.url().includes('app.html'),true);
  const pages=[];
@@ -37,6 +41,15 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  await target.evaluate(()=>{window.__invoice=maInvoiceScanner.open({mode:'invoice'});});
  await target.locator('[data-scan-barcode]').click();await target.locator('dialog[open] [data-code]').fill('INV-12345');await target.locator('dialog[open] [data-use]').click();await target.locator('[data-barcode-invoice]').click();assert.equal(await target.locator('[data-number]').inputValue(),'INV-12345');await target.locator('dialog[open] [data-apply]').click();assert.equal(await target.evaluate(async()=> (await window.__invoice).invoice),'INV-12345');
  await target.locator('#cancel').click();
+ // Finger or mouse signing, no network write. Reject unsigned and accept drawn signature.
+ await target.evaluate(()=>{window.__pad=maReceiptSignature.pad({title:'Test signature',standalone:true});document.body.append(__pad.root)});
+ await target.locator('[data-signature-editor] summary').last().scrollIntoViewIfNeeded();
+ const pad=target.locator('[data-signature-editor]').last();await pad.locator('input').fill('Test Signer');
+ const canvas=pad.locator('canvas');await canvas.scrollIntoViewIfNeeded();const rect=await canvas.boundingBox();
+ await page.mouse.move(rect.x+rect.width*.15,rect.y+rect.height*.4);await page.mouse.down();await page.mouse.move(rect.x+rect.width*.6,rect.y+rect.height*.65,{steps:8});await page.mouse.up();
+ assert.equal(await target.evaluate(()=>__pad.value(true).signed_by),'Test Signer');
+ assert.equal(await target.evaluate(()=>__pad.value(true).signature_png.startsWith('data:image/png;base64,')),true);
+ await target.evaluate(()=>__pad.root.remove());
  assert.equal(await target.evaluate(()=>__writes.length),0);
  }
  if(!mobile){await target.evaluate(()=>document.querySelector('nav .tab[data-tab="profile"]')?.click());await target.waitForTimeout(100);state.desktopBoxes=await target.evaluate(()=>['body > header','nav','main.wrap','.ma26-hero','.ma26-depts','.ma26-ops'].map(sel=>{const r=document.querySelector(sel)?.getBoundingClientRect();return r?[sel,r.x,r.y,r.width,r.height]:[sel,null]}));}

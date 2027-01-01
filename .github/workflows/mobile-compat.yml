@@ -50,3 +50,29 @@ jobs:
           name: mobile-checks-${{ matrix.browser }}
           path: ${{ runner.temp }}/ma-test-results-${{ matrix.browser }}.json
           if-no-files-found: ignore
+  signature-sql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: ma_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test additive signature migration on temporary database
+        env:
+          PGPASSWORD: test-only
+        run: |
+          psql -h localhost -U postgres -d ma_test -v ON_ERROR_STOP=1 -f tests/receipt-signatures-fixture.sql
+          psql -h localhost -U postgres -d ma_test -v ON_ERROR_STOP=1 -f receipt-signatures-v31.sql
+          psql -h localhost -U postgres -d ma_test -v ON_ERROR_STOP=1 -f tests/receipt-signatures-verify.sql

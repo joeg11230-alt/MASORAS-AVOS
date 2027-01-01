@@ -23,6 +23,9 @@ test('desktop bootstrap has no visual or event side effects',()=>{
   const s=simulated();vm.runInNewContext(bootstrap,s.context);
   assert.equal(s.mods.length,0);assert.equal(s.listeners.length,0);assert.equal(s.window.maMobileCompat,undefined);
 });
+test('Windows touchscreen desktop retains original layout',()=>{
+  const s=simulated({ua:'Mozilla/5.0 (Windows NT 10.0)',platform:'Win32',points:5,coarse:true});vm.runInNewContext(bootstrap,s.context);assert.equal(s.mods.length,0);
+});
 for(const [name,device] of [
   ['iPhone 17 Pro Max',{ua:'iPhone',platform:'iPhone',points:5,coarse:true}],
   ['iPad 10th gen with desktop UA',{ua:'Macintosh',platform:'MacIntel',points:5,coarse:false}],
@@ -64,4 +67,14 @@ test('all mobile CSS selectors are scoped to mobile screen, not print or desktop
   const css=read('mobile-compat.css').replace(/\/\*[\s\S]*?\*\//g,'');assert.ok(css.includes('@media screen'));assert.ok(!css.includes('@media print'));
   const selectors=[...css.matchAll(/(?:^|\}|\n)\s*([^{}]+?)\{/g)].map(m=>m[1].trim()).filter(x=>!x.startsWith('@media'));
   for(const selector of selectors)assert.ok(selector.startsWith('html.ma-mobile'),selector);
+});
+test('new signature functions are optional and preserve unsigned inventory operations',()=>{
+  const direct=read('direct-receiving.js'),po=read('po-receiving.js'),sale=read('ma-sales-invoices.js');
+  assert.match(direct,/signature\?'record_signed_direct_delivery':'record_direct_inventory_delivery'/);
+  assert.match(po,/signature\?'record_signed_po_delivery':'record_purchase_order_delivery_weight'/);
+  assert.match(sale,/maReceiptSignature\.sale/);
+  assert.match(read('receipt-signatures-v31.sql'),/alter table public.receipt_signatures enable row level security/);
+  assert.match(read('receipt-signatures-v31.sql'),/p_expected_revision/);
+  assert.doesNotMatch(read('receipt-signatures-v31.sql'),/security definer|drop table|truncate table/i);
+  assert.match(read('po-pdf.js'),/if\(d.invoice&&d.customerSignature\?\.image\)/);
 });
