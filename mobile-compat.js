@@ -64,6 +64,8 @@
   }
   // Existing form and all four additional photo slots use their original input handlers.
   document.querySelectorAll('#pic,.extra-photo-slot input[type=file]').forEach(pickers);
+  const photoModal=document.querySelector('#modal');if(photoModal){new MutationObserver(()=>{if(photoModal.classList.contains('show'))photoModal.querySelectorAll('.ma-mobile-photo-status').forEach(s=>s.textContent='');}).observe(photoModal,{attributes:true,attributeFilter:['class']});}
+
   const viewerInput=document.querySelector('#productPhotoReplace');
   if(viewerInput){
     viewerInput.removeAttribute('capture'); // Existing Edit Photo opens the photo library/camera chooser.
