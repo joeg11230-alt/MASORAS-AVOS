@@ -25,6 +25,8 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
       if(active){
         const date=target.locator('#dashboardJewishDate');await date.waitFor({state:'visible',timeout:15000});
         const text=await date.textContent();assert.match(text,/[א-ת].*ה׳[א-ת״]+$/);
+        assert.equal(await date.evaluate(el=>getComputedStyle(el).fontSize),'20px');
+        assert.equal(await date.evaluate(el=>getComputedStyle(el).color),'rgb(249, 232, 203)');
         assert.ok((await target.locator('#dashboardGregorianClock').textContent()).match(/\d:\d{2}/));
         assert.equal(await date.evaluate(el=>{const a=el.getBoundingClientRect(),b=document.querySelector('header').getBoundingClientRect();return a.bottom<=b.bottom+1&&a.right<=b.right+1&&a.left>=b.left-1}),true,'Hebrew date fits in the header');
       }
