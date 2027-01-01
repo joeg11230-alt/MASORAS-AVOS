@@ -1,6 +1,15 @@
 (()=>{
   const esc=s=>String(s??'').replace(/[&<>\"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[m]));
   const digits=s=>String(s||'').replace(/\D/g,'');
+  // Format domestic contact numbers for display only; leave stored values intact.
+  function formatContactNumber(value){
+    const raw=String(value||'').trim();
+    if(!/^[\d\s().+\-]+$/.test(raw))return raw;
+    let n=digits(raw);
+    if(raw.startsWith('+')&&!(n.length===11&&n.startsWith('1')))return raw;
+    if(n.length===11&&n.startsWith('1'))n=n.slice(1);
+    return n.length===10?n.slice(0,3)+'-'+n.slice(3,6)+'-'+n.slice(6):raw;
+  }
   let profile=null;
 
   function ensureUI(){
@@ -31,11 +40,11 @@
 
   function renderView(p=profile||{}){
     const view=document.querySelector('#orgProfileView');if(!view)return;
-    const wa=digits(p.whatsapp||p.cell||p.phone),addr=addressLine(p),parts=[];
+    const waRaw=String(p.whatsapp||p.cell||p.phone||'').trim(),waDigits=digits(waRaw),wa=waDigits.length===10&&!waRaw.startsWith('+')?'1'+waDigits:waDigits,addr=addressLine(p),parts=[];
     const contacts=[];
-    if(p.phone)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" href="tel:${esc(p.phone)}" aria-label="Phone ${esc(p.phone)}${p.phone_ext?` extension ${esc(p.phone_ext)}`:''}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span class="org-contact-value">${esc(p.phone)}${p.phone_ext?`<span class="phone-ext-display"> Ext. ${esc(p.phone_ext)}</span>`:''}</span></a></div>`);
-    if(p.cell)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" href="tel:${esc(p.cell)}" aria-label="Cell ${esc(p.cell)}"><i class="bi bi-phone-fill" aria-hidden="true"></i><span class="org-contact-value">${esc(p.cell)}</span></a></div>`);
-    if(p.whatsapp)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" target="_blank" rel="noopener" href="https://wa.me/${wa}" aria-label="WhatsApp ${esc(p.whatsapp)}"><i class="bi bi-whatsapp" aria-hidden="true"></i><span class="org-contact-value">${esc(p.whatsapp)}</span></a></div>`);
+    if(p.phone)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" href="tel:${esc(p.phone)}" aria-label="Phone ${esc(p.phone)}${p.phone_ext?` extension ${esc(p.phone_ext)}`:''}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span class="org-contact-value">${esc(formatContactNumber(p.phone))}${p.phone_ext?`<span class="phone-ext-display"> X ${esc(p.phone_ext)}</span>`:''}</span></a></div>`);
+    if(p.cell)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" href="tel:${esc(p.cell)}" aria-label="Cell ${esc(p.cell)}"><i class="bi bi-phone-fill" aria-hidden="true"></i><span class="org-contact-value">${esc(formatContactNumber(p.cell))}</span></a></div>`);
+    if(p.whatsapp)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" target="_blank" rel="noopener" href="https://wa.me/${wa}" aria-label="WhatsApp ${esc(p.whatsapp)}"><i class="bi bi-whatsapp" aria-hidden="true"></i><span class="org-contact-value">${esc(formatContactNumber(p.whatsapp))}</span></a></div>`);
     if(p.email)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" href="mailto:${encodeURIComponent(p.email)}" aria-label="Email ${esc(p.email)}"><i class="bi bi-envelope-fill" aria-hidden="true"></i><span class="org-contact-value">${esc(p.email)}</span></a></div>`);
     if(p.website)contacts.push(`<div class="contact-line"><b>Website:</b> <a target="_blank" rel="noopener" href="${esc(/^https?:\/\//i.test(p.website)?p.website:'https://'+p.website)}">${esc(p.website)}</a></div>`);
     parts.push(`<div class="subcard org-contact-card"><div class="org-profile-details${contacts.length?' has-contacts':''}"><div class="org-profile-identity"><h2 style="margin:0 0 4px">${esc(p.organization_name||'MASORAS AVOS')}</h2>${p.department_name?`<div style="font-size:18px;font-weight:700;color:#1f4e78">${esc(p.department_name)}</div>`:''}${p.contact_name?`<div style="margin-top:14px;font-weight:800">${esc(p.contact_name)}</div>`:''}${p.title?`<div class="muted">${esc(p.title)}</div>`:''}${addr?`<div style="margin-top:10px">${addr}</div>`:''}</div>${contacts.length?`<div class="org-profile-contacts">${contacts.join('')}</div>`:''}</div></div>`);

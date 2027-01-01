@@ -18,15 +18,20 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
     assert.match(await card.innerText(),/MASORAS AVOS/);
     assert.match(await card.innerText(),/Test Owner/);
     assert.match(await card.innerText(),/Test Address/);
-    const cell=card.locator('a[href="tel:555-0101"]');
-    assert.equal(await cell.locator('.bi-phone-fill').count(),1);assert.equal((await cell.innerText()).trim(),'555-0101');
-    const phone=card.locator('a[href="tel:555-0100"]');
+    const cell=card.locator('a[href="tel:2025550101"]');
+    assert.equal(await cell.locator('.bi-phone-fill').count(),1);assert.equal((await cell.innerText()).trim(),'202-555-0101');
+    const phone=card.locator('a[href="tel:2025550100"]');
     assert.equal(await phone.locator('.bi-telephone-fill').count(),1);
-    assert.match(await phone.innerText(),new RegExp('555-0100\\s*Ext\\. '+extension));
-    const wa=card.locator('a[href="https://wa.me/15550100101"]');
-    assert.equal(await wa.locator('.bi-whatsapp').count(),1);assert.equal((await wa.innerText()).trim(),'15550100101');
+    assert.match(await phone.innerText(),new RegExp('202-555-0100\\s*X '+extension));
+    const wa=card.locator('a[href="https://wa.me/12025550101"]');
+    assert.equal(await wa.locator('.bi-whatsapp').count(),1);assert.equal((await wa.innerText()).trim(),'202-555-0101');
     const email=card.locator('a[href="mailto:test-owner%40masoras.example"]');
     assert.equal(await email.locator('.bi-envelope-fill').count(),1);assert.equal((await email.innerText()).trim(),'test-owner@masoras.example');
+    for(const link of [phone,cell,wa,email]){
+      assert.equal(await link.evaluate(el=>getComputedStyle(el).color),'rgb(66, 70, 75)');
+      assert.equal(await link.evaluate(el=>getComputedStyle(el).fontWeight),'400');
+      assert.equal(await link.locator('i').evaluate(el=>getComputedStyle(el).color),'rgb(97, 102, 107)');
+    }
     assert.equal(await card.evaluate(el=>{const r=el.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=-1&&el.scrollWidth<=el.clientWidth+1}),true,'contact card fits the viewport');
   }
   async function check(name,role,active,device,profileAccess=true){
