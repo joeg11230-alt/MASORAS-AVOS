@@ -1,0 +1,68 @@
+// Focused role and navigation regression tests against the real app using a mock database.
+const {chromium,webkit}=require('playwright');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const fixture=fs.readFileSync(path.join(__dirname,'mobile-fixture.js'),'utf8');
+const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
+(async()=>{
+  const browserType=process.env.MA_BROWSER==='webkit'?webkit:chromium;
+  const browser=await browserType.launch({headless:true,...(process.env.MA_CHROMIUM_PATH&&browserType===chromium?{executablePath:process.env.MA_CHROMIUM_PATH}:{}),...(browserType===chromium?{args:['--no-sandbox']}: {})});
+  async function check(name,role,active,device){
+    const mobile=!!device;
+    const ctx=await browser.newContext(mobile?{viewport:device.size,isMobile:true,hasTouch:true,userAgent:device.ua}: {viewport:{width:1440,height:900}});
+    try{
+      const stub=fixture.replace("role:'owner',active:true","role:"+JSON.stringify(role)+",active:"+active).replace("sections:[]}],vendor_order_queue","sections:['organization_profile','kitchen','systemAdministration']}],vendor_order_queue").replace("name==='current_app_role'?'owner'","name==='current_app_role'?"+JSON.stringify(role));
+      await ctx.route('**/*',async r=>{
+        const u=r.request().url();
+        if(u.startsWith(new URL(url).origin+'/'))return r.continue();
+        if(u.includes('supabase-js'))return r.fulfill({body:stub,contentType:'text/javascript'});
+        return r.fulfill({body:r.request().resourceType()==='stylesheet'?'':'{}',contentType:r.request().resourceType()==='stylesheet'?'text/css':'application/json'});
+      });
+      const page=await ctx.newPage();await page.goto(url,{waitUntil:'domcontentloaded'});
+      const target=mobile?page:page.frameLocator('#appframe');
+      await target.locator(active?'#permissionRoleBadge':'#permissionSignout').waitFor({state:'attached',timeout:20000});
+      if(role==='owner'&&active){
+        const admin=target.locator('nav .tab[data-tab="systemAdministration"]');
+        await target.locator('#systemAdministration #maAppBrandSettings').waitFor({state:'attached'});
+        await target.locator('#systemAdministration #usersPermissionsCard').waitFor({state:'attached'});
+        await target.locator('#systemAdministration #maDeviceCheckCard').waitFor({state:'attached'});
+        // Desktop and mobile menus both keep the admin tab last, even after delayed nav rearrangement.
+        await page.waitForTimeout(1800);
+        assert.equal(await admin.count(),1);assert.equal(await admin.evaluate(b=>b===b.parentElement.lastElementChild),true);
+        assert.equal(await target.locator('#profile #maDeviceCheckCard,#profile #maAppBrandSettings,#profile #usersPermissionsCard').count(),0);
+        if(mobile)await target.locator('#maMobileMenuToggle').click();
+        await admin.click();
+        assert.equal(await target.locator('#systemAdministration').evaluate(s=>s.classList.contains('active')),true);
+        assert.equal(await target.locator('#systemAdministration #permissionUsersList').isVisible(),true);
+        await target.locator('#maDeviceCheckOpen').click();
+        await target.locator('#maDeviceCheckDialog[open]').waitFor({state:'visible'});
+        await target.locator('#maDeviceCheckDialog [data-close]').click();
+        await target.locator('#maDeviceCheckDialog').waitFor({state:'detached'});
+        await target.locator('#maBrandEdit').click();
+        await target.locator('#maBrandModal.show').waitFor({state:'visible'});
+        await target.locator('#maBrandModal [data-close]').click();
+        await target.locator('#addPermissionUser').click();
+        await target.locator('#inviteUserModal.show').waitFor({state:'visible'});
+        await target.locator('#inviteClose').click();
+        assert.equal(await target.locator('#app').evaluate(()=>window.__writes.length),0);
+        if(mobile)await target.locator('#maMobileMenuToggle').click();
+        await target.locator('nav .tab[data-tab="profile"]').click();
+        assert.equal(await target.locator('#profile').evaluate(s=>s.classList.contains('active')),true);
+        assert.equal(await target.locator('#systemAdministration').isVisible(),false);
+      } else {
+        await page.waitForTimeout(2000);
+        assert.equal(await target.locator('nav .tab[data-tab="systemAdministration"],#systemAdministration,#maDeviceCheckCard,#maAppBrandSettings,#usersPermissionsCard').count(),0);
+      }
+      console.log('PASS',name);
+    }finally{await ctx.close()}
+  }
+  const phone={size:{width:440,height:956},ua:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1'};
+  const ipad={size:{width:820,height:1180},ua:'Mozilla/5.0 (iPad; CPU OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1'};
+  try{
+    await check('desktop owner','owner',true);
+    await check('iPhone owner','owner',true,phone);
+    await check('iPad owner','owner',true,ipad);
+    await check('viewer with Organization Profile access','viewer',true,phone);
+    await check('editor with Organization Profile access','editor',true);
+    await check('inactive owner','owner',false);
+  }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

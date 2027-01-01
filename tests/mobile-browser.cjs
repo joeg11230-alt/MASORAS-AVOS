@@ -20,7 +20,10 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  const state=await target.evaluate(()=>({mobile:document.documentElement.classList.contains('ma-mobile'),nav:document.querySelector('#app > nav').getBoundingClientRect().width,viewport:innerWidth,body:document.body.scrollWidth,header:document.querySelector('body>header').getBoundingClientRect().height,main:document.querySelector('main').getBoundingClientRect().width,navButtons:[...document.querySelectorAll('nav .tab')].filter(b=>!b.hidden&&b.style.display!=='none').map(b=>({name:b.textContent,section:b.dataset.tab}))}));
  assert.equal(state.mobile,mobile,'mobile bootstrap'); if(mobile)assert.equal(page.url().includes('app.html'),true);
  if(version==='repo'){
- await target.waitForFunction(()=>document.querySelector('#maAppName')?.textContent==='Masoras Avos Central'&&!!document.querySelector('#maAppBrandSettings'));
+ await target.waitForFunction(()=>document.querySelector('#maAppName')?.textContent==='Masoras Avos Central'&&!!document.querySelector('#systemAdministration #maAppBrandSettings')&&!!document.querySelector('#systemAdministration #usersPermissionsCard')&&!!document.querySelector('#systemAdministration #maDeviceCheckCard'));
+ assert.equal(await target.locator('#profile #maDeviceCheckCard,#profile #maAppBrandSettings,#profile #usersPermissionsCard').count(),0);
+ assert.equal(await target.locator('nav .tab[data-tab="systemAdministration"]').count(),1);
+ assert.equal(await target.evaluate(()=>document.querySelector('#app > nav').lastElementChild?.dataset.tab),'systemAdministration');
  assert.equal(await target.locator('#maAppTagline').textContent(),'One Platform. Complete Control.');
  assert.equal(await page.title(),'MA Central');
  assert.ok((await target.locator('link[rel="apple-touch-icon"]').getAttribute('href')).includes('ma-central-navy-touch.png'));
@@ -76,7 +79,9 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  assert.equal(await target.evaluate(()=>__writes.length),0);
  assert.match(await target.evaluate(()=>maPhotoStudio.saveOriginal(imageFile,'Kitchen')),/^kitchen\//);
  assert.equal(await target.evaluate(()=>__writes.at(-1).bucket),'product-photo-originals');
- await target.evaluate(()=>document.querySelector('nav .tab[data-tab="profile"]').click());
+ await target.locator('#maMobileMenuToggle').click();await target.locator('nav .tab[data-tab="systemAdministration"]').click();
+ assert.equal(await target.locator('#maMobileCurrent').textContent(),'Menu · ⚙ System Administration');
+ const beforeCheck=await target.evaluate(()=>__writes.length);
  await target.locator('#maDeviceCheckOpen').click();await target.locator('#maDeviceCheckDialog [data-file]').setInputFiles(imagePath);
  await target.waitForFunction(()=>document.querySelector('#maDeviceCheckDialog [data-photo-status]')?.textContent.startsWith('PASS'));
  await target.locator('#maDeviceCheckDialog [data-product]').click();
@@ -84,10 +89,11 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  await target.waitForFunction(()=>document.querySelector('dialog[open] [data-code]')?.value==='INV-12345');
  await target.locator('dialog[open] [data-use]').click();await target.waitForFunction(()=>document.querySelector('#maDeviceCheckDialog [data-product-status]')?.textContent.includes('Barcode photo read'));
  await target.locator('#maDeviceCheckDialog [data-close]').click();
+ assert.equal(await target.evaluate(()=>__writes.length),beforeCheck,'diagnostics must not save records');
  }
  if(!mobile){await target.evaluate(()=>document.querySelector('nav .tab[data-tab="profile"]')?.click());await target.waitForTimeout(100);state.desktopBoxes=await target.evaluate(()=>['body > header','nav','main.wrap','.ma26-hero','.ma26-depts','.ma26-ops'].map(sel=>{const r=document.querySelector(sel)?.getBoundingClientRect();return r?[sel,r.x,r.y,r.width,r.height]:[sel,null]}));}
  if(version==='repo'&&!mobile){
- await target.evaluate(()=>document.querySelector('nav .tab[data-tab="profile"]').click());
+ await target.locator('nav .tab[data-tab="systemAdministration"]').click();
  await target.locator('#maBrandEdit').click();
  await target.locator('#maBrandForm [name=app_name]').fill('MA Central Test');
  await target.locator('#maBrandForm [name=tagline]').fill('Test tagline');

@@ -118,7 +118,7 @@
     }finally{URL.revokeObjectURL(url);}
   }
   function ensureSettings(){
-    const root=document.querySelector('#profile');
+    const root=document.querySelector('#systemAdministration');
     if(!owner){document.querySelector('#maAppBrandSettings')?.remove();document.querySelector('#maBrandModal')?.remove();return;}
     if(!root||root.querySelector('#maAppBrandSettings'))return;
     const card=document.createElement('div');card.id='maAppBrandSettings';card.className='ma-brand-settings';card.style.cssText='max-width:980px;margin:16px auto 0';
@@ -127,7 +127,7 @@
   }
   async function openEditor(){
     await refresh();
-    if(!owner||!loaded){alert('Branding settings could not be loaded. Please try again.');return;}
+    if(!owner||!document.querySelector('#systemAdministration.active')||!loaded){alert('Branding settings could not be loaded. Please try again.');return;}
     let dialog=document.querySelector('#maBrandModal');if(dialog)dialog.remove();
     dialog=document.createElement('div');dialog.className='modal show';dialog.id='maBrandModal';
     dialog.innerHTML='<div class="box" style="max-width:560px"><div class="queue-title"><h3>App Branding</h3><button type="button" data-close>Close</button></div><form id="maBrandForm" style="display:grid;gap:12px"><label>App name<input name="app_name" maxlength="32" required></label><label>Tagline<input name="tagline" maxlength="80"></label><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><img data-preview alt="App icon preview" width="100" height="100" style="object-fit:contain;border:1px solid #d9dee7;border-radius:16px"><label style="flex:1;min-width:0">App icon<input type="file" accept="image/png,image/jpeg,image/webp" data-logo></label></div><div class="row"><button type="button" data-navy>Use Midnight Navy icon</button><button type="button" data-crest>Use original school crest</button></div><button type="button" data-default>Restore current MA Central defaults</button><p class="muted" style="margin:0">Changes are shared across devices. Existing Home Screen shortcuts may need to be re-added to update the icon or name.</p><div class="row" style="justify-content:flex-end"><button type="button" data-cancel>Cancel</button><button class="primary" type="submit">Save Branding</button></div><p data-message role="status" class="muted" style="margin:0"></p></form></div>';
@@ -147,6 +147,7 @@
       try{const r=await db.from('app_branding').update(p).eq('singleton',true).select('app_name,tagline,icon_data').single();if(r.error)throw r.error;if(!r.data||!adopt(r.data))throw Error('Branding could not be verified.');dialog.remove();}catch(err){msg.textContent=err.message||'Could not save branding.';}finally{busy=false;form.querySelectorAll('input,button').forEach(x=>x.disabled=false);}};
   }
   function start(){
+    document.addEventListener('ma:system-admin-ready',ensureSettings);
     applyBranding();void refresh();void checkOwner();
     [300,1200,2500,5000].forEach(ms=>setTimeout(()=>{applyBranding();ensureSettings();},ms));
     document.addEventListener('visibilitychange',()=>{if(!document.hidden){void refresh();void checkOwner();}});

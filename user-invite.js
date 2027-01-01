@@ -83,6 +83,7 @@
   }
 
   let attempts=0;
+  document.addEventListener('ma:system-admin-ready',ensureInviteUI);
   const timer=setInterval(()=>{attempts++;if(ensureInviteUI()||attempts>20)clearInterval(timer)},400);
   setTimeout(ensureInviteUI,1500);
 })();

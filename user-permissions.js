@@ -16,20 +16,24 @@
     ['sales_transportation','Transportation Invoices & Lending','salesTransportationAccess']
   ];
   const esc=s=>String(s??'').replace(/[&<>\"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[m]));
-  let me=null,managedUsers=[];
+  let me=null,managedUsers=[],permissionRequest=0,adminAuthorized=false;
 
   const canSection=key=>!!me&&(me.role==='owner'||(me.sections||[]).includes(key));
   const canEdit=key=>canSection(key)&&['owner','editor'].includes(me?.role);
 
   async function loadMe(){
+    const request=++permissionRequest;
     const {data:{session}}=await db.auth.getSession();
-    if(!session)return;
+    if(request!==permissionRequest)return;
+    if(!session){me=null;adminAuthorized=false;managedUsers=[];removeSystemAdmin();return;}
     const email=session.user.email||'';
     const r=await db.from('app_users').select('*').ilike('email',email).maybeSingle();
-    if(r.error){console.error(r.error);return;}
+    if(request!==permissionRequest||document.querySelector('#app')?.hidden)return;
+    if(r.error){console.error(r.error);adminAuthorized=false;removeSystemAdmin();return;}
     me=r.data||{email,role:'none',sections:[],active:false};
+    adminAuthorized=me.active===true&&me.role==='owner';
     applyPermissions();
-    if(me.role==='owner')await loadManagedUsers();
+    if(me.active&&me.role==='owner')await loadManagedUsers();
   }
 
   function roleBadge(){
@@ -39,9 +43,36 @@
     b.textContent=me.role==='owner'?'OWNER':me.role==='editor'?'EDITOR':me.role==='viewer'?'VIEW ONLY':'NO ACCESS';
   }
 
+  // System Administration is not a grantable section; only the active owner receives it.
+  const systemAdminId='systemAdministration';
+  function removeSystemAdmin(){
+    const tab=document.querySelector(`nav .tab[data-tab="${systemAdminId}"]`),section=document.getElementById(systemAdminId);
+    if(!tab&&!section)return;
+    const wasActive=section?.classList.contains('active');
+    tab?.remove();section?.remove();
+    const device=document.querySelector('#maDeviceCheckDialog');if(device?.open)device.close();else device?.remove();
+    ['#maBrandModal','#permissionUserModal','#inviteUserModal'].forEach(sel=>document.querySelector(sel)?.remove());
+    document.dispatchEvent(new Event('ma:system-admin-removed'));
+    if(wasActive&&!document.querySelector('#app')?.hidden){
+      const first=SECTIONS.find(([key,,id])=>canSection(key)&&document.querySelector(`nav .tab[data-tab="${id}"]`)?.style.display!=='none'&&document.querySelector(`nav .tab[data-tab="${id}"]`));
+      if(first)document.querySelector(`nav .tab[data-tab="${first[2]}"]`)?.click();
+    }
+  }
+  function ensureSystemAdmin(){
+    if(!adminAuthorized||!me?.active||me.role!=='owner'||document.querySelector('#app')?.hidden){removeSystemAdmin();return false;}
+    const nav=document.querySelector('#app > nav'),main=document.querySelector('#app > main');if(!nav||!main)return false;
+    if(document.getElementById(systemAdminId))return false;
+    const tab=document.createElement('button');tab.type='button';tab.className='tab';tab.id='systemAdministrationTab';tab.dataset.tab=systemAdminId;tab.textContent='⚙ System Administration';
+    tab.onclick=()=>{if(adminAuthorized&&me?.active&&me.role==='owner'&&!document.querySelector('#app')?.hidden)switchTab(systemAdminId);};
+    const section=document.createElement('section');section.id=systemAdminId;section.className='section';
+    section.innerHTML='<div class="card" style="max-width:980px;margin:auto"><h2 style="margin:0 0 4px">System Administration</h2><div class="muted">Owner-only app settings and device diagnostics.</div></div>';
+    nav.appendChild(tab);main.appendChild(section);return true;
+  }
+
   function applyPermissions(){
     if(!me)return;
     roleBadge();
+    if(!adminAuthorized||!me.active||me.role!=='owner')removeSystemAdmin();
     if(!me.active||me.role==='none'){
       const app=document.querySelector('#app');
       if(app)app.innerHTML='<div class="wrap"><div class="card"><h2>Access not assigned</h2><p>Your account is signed in, but an owner has not granted access yet.</p><button id="permissionSignout">Sign Out</button></div></div>';
@@ -52,12 +83,14 @@
       document.querySelectorAll(`nav .tab[data-tab="${tab}"]`).forEach(btn=>btn.style.display=canSection(key)?'':'none');
     });
     const active=document.querySelector('nav .tab.active');
-    if(active&&active.style.display==='none'){
+    if(!active||active.style.display==='none'){
       const first=SECTIONS.find(([key,,tab])=>canSection(key)&&document.querySelector(`nav .tab[data-tab="${tab}"]`));
       if(first)document.querySelector(`nav .tab[data-tab="${first[2]}"]`)?.click();
     }
+    const adminCreated=ensureSystemAdmin();
     applyActionVisibility();
     ensureUsersPanel();
+    if(adminCreated)document.dispatchEvent(new Event('ma:system-admin-ready'));
   }
 
   function hide(sel,hide=true){document.querySelectorAll(sel).forEach(el=>el.style.display=hide?'none':'')}
@@ -84,18 +117,20 @@
   }
 
   async function loadManagedUsers(){
-    if(me?.role!=='owner')return;
+    if(!me?.active||me.role!=='owner')return;
+    const requestedFor=me.email;
     const r=await db.from('app_users').select('*').order('role').order('email');
+    if(!me?.active||me.role!=='owner'||me.email!==requestedFor)return;
     if(r.error){console.error(r.error);return;}
     managedUsers=r.data||[];
     renderUsers();
   }
 
   function ensureUsersPanel(){
-    const profile=document.querySelector('#profile');
+    const profile=document.querySelector('#systemAdministration');
     if(!profile)return;
     let panel=document.querySelector('#usersPermissionsCard');
-    if(me?.role!=='owner'){panel?.remove();return;}
+    if(!me?.active||me.role!=='owner'){panel?.remove();return;}
     if(!panel){
       panel=document.createElement('div');panel.id='usersPermissionsCard';panel.className='card permissions-card';panel.style.maxWidth='980px';panel.style.margin='16px auto 0';
       panel.innerHTML='<div class="queue-title"><div><h2 style="margin:0">Users & Permissions</h2><div class="muted">Control what each user can see and whether they can make changes.</div></div><button id="addPermissionUser" class="primary" type="button">+ Add User</button></div><div id="permissionUsersList" style="margin-top:12px"></div>';
@@ -159,7 +194,8 @@
 
   function watch(){
     const app=document.querySelector('#app');
-    if(app)new MutationObserver(()=>{if(!app.hidden)setTimeout(loadMe,100)}).observe(app,{attributes:true,attributeFilter:['hidden']});
+    if(app)new MutationObserver(()=>{if(app.hidden){permissionRequest++;me=null;adminAuthorized=false;managedUsers=[];removeSystemAdmin();}else setTimeout(loadMe,100)}).observe(app,{attributes:true,attributeFilter:['hidden']});
+    try{db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||!session){permissionRequest++;me=null;adminAuthorized=false;managedUsers=[];removeSystemAdmin();}else if(event==='SIGNED_IN'&&me&&me.email?.toLowerCase()!==session.user?.email?.toLowerCase()){permissionRequest++;me=null;adminAuthorized=false;managedUsers=[];removeSystemAdmin();setTimeout(loadMe,0);}});}catch{}
     const nav=document.querySelector('nav');
     if(nav)new MutationObserver(()=>{if(me)setTimeout(applyPermissions,0)}).observe(nav,{childList:true,subtree:true});
     document.addEventListener('click',()=>{if(me)setTimeout(applyActionVisibility,0)},true);
