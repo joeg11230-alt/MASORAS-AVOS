@@ -1,7 +1,7 @@
 (()=>{
   const defaults={app_name:'MA Central',tagline:'One Platform. Complete Control.',icon_data:null};
   let brand={...defaults},applying=false,owner=false,loaded=false,loading=false,ownerCheck=0;
-  const build='20270101-contact-charcoal-v1';
+  const build='20270101-weather-link-v1';
   const base=new URL('./',location.href);
   const crest512=new URL('ma-central-icon-512.png',base).href;
   const icon512=new URL('ma-central-navy-512.png',base).href;
@@ -65,11 +65,13 @@
         header.querySelector('#userLanguageBox')?.remove();
         header.querySelectorAll('p,.muted,.subtitle,.masoras-subtitle,img,svg').forEach(el=>el.remove());
         const h2=header.querySelector('h2'),wrap=header.querySelector('#dashboardGreetingWrap');
-        [...header.children].forEach(el=>{if(el!==h2&&el!==wrap)el.remove();});
+        let bsd=header.querySelector('#dashboardBsd');
+        if(!bsd){bsd=document.createElement('bdi');bsd.id='dashboardBsd';bsd.lang='he';bsd.dir='rtl';bsd.textContent='בס״ד';header.appendChild(bsd);}
+        [...header.children].forEach(el=>{if(el!==h2&&el!==wrap&&el!==bsd)el.remove();});
         header.style.cssText='position:relative;min-height:122px;padding:22px 28px;box-sizing:border-box;background:linear-gradient(110deg,#173b66 0%,#24577b 55%,#247c78 100%);box-shadow:0 3px 12px rgba(0,0,0,.14);color:#fff;overflow:hidden;';
         if(h2){
           h2.removeAttribute('class');
-          h2.style.cssText='position:absolute;left:28px;right:28px;top:12px;margin:0;padding:0;border:0;background:transparent!important;box-shadow:none!important;font-size:29px;line-height:1.1;font-weight:900;letter-spacing:1.4px;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.18);';
+          h2.style.cssText='position:absolute;left:28px;right:84px;top:12px;margin:0;padding:0;border:0;background:transparent!important;box-shadow:none!important;font-size:29px;line-height:1.1;font-weight:900;letter-spacing:1.4px;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.18);';
           let name=h2.querySelector('#maAppName'),tag=h2.querySelector('#maAppTagline');
           if(!name||!tag){h2.replaceChildren();name=document.createElement('span');name.id='maAppName';tag=document.createElement('span');tag.id='maAppTagline';h2.append(name,tag);}
           renderWordmark(name);tag.textContent=brand.tagline;tag.hidden=!brand.tagline;

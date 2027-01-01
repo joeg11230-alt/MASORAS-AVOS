@@ -49,7 +49,10 @@
           <button type="button" id="maWeatherRefresh" aria-label="Refresh weather"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
         </div>
         <div id="maWeatherCards" class="ma-weather-grid" aria-live="polite"></div>
-        <div class="ma-weather-source">Weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></div>`;
+        <div class="ma-weather-source">
+          <details class="ma-weather-data-credits"><summary>Forecast data credits</summary><div>Forecast data: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · <a href="https://open-meteo.com/en/license" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Values rounded for display.</div></details>
+          <a id="maYakerWeatherLink" class="ma-yaker-weather-link" href="https://yakersweather.sites.tab.bot/" target="_blank" rel="noopener noreferrer">Yaker's Weather <span>· By Yaker Biegeleisen, Weather Expert</span></a>
+        </div>`;
       const dashboard=card.querySelector('.ma-dashboard');
       const heading=card.querySelector('.queue-title');
       if(dashboard)dashboard.insertAdjacentElement('afterend',widget);
@@ -86,7 +89,14 @@
       .ma-weather-details{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:15px;position:relative;z-index:1}
       .ma-weather-detail{padding:7px 8px;border-radius:9px;background:rgba(255,255,255,.14)}
       .ma-weather-detail span{display:block;font-size:12px;font-weight:700;opacity:.85}.ma-weather-detail b{display:block;font-size:14px;margin-top:2px}
-      .ma-weather-source{text-align:right;font-size:12px;color:#687386;margin-top:9px}.ma-weather-source a{color:#245786;font-weight:700}
+      .ma-weather-source{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:6px 12px;font-size:11px;color:#687386;margin-top:9px;line-height:1.45}
+      .ma-weather-source a{font-size:11px;color:#365674;font-weight:500}
+      .ma-weather-data-credits{min-width:0;max-width:100%;font-size:11px}
+      .ma-weather-data-credits summary{cursor:pointer;color:#687386;font-size:11px}
+      html.ma-mobile .ma-weather-data-credits summary{min-height:0;padding-block:2px}
+      .ma-weather-data-credits div{margin-top:4px}
+      .ma-yaker-weather-link{margin-left:auto;text-align:right;max-width:100%;overflow-wrap:anywhere;text-decoration:none}
+      .ma-yaker-weather-link:hover,.ma-yaker-weather-link:focus-visible{text-decoration:underline}
       .ma-weather-error{grid-column:1/-1;padding:18px;border:1px solid #efc0c0;border-radius:12px;background:#fff5f5;color:#8d2f2f;font-weight:800;text-align:center}
       .ma-weather-loading{grid-column:1/-1;padding:20px;border:1px dashed #b8cadd;border-radius:12px;background:#fff;color:#52697f;text-align:center;font-weight:800}
       @media(max-width:760px){.ma-weather-grid{grid-template-columns:1fr}.ma-weather-card{min-height:174px}}

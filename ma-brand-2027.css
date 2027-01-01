@@ -105,3 +105,8 @@ header #dashboardJewishDate[hidden] { display:none; }
 @media screen and (max-width:660px) {
   html:not(.ma-mobile) body > header { min-height:145px!important; }
 }
+
+/* A small Hebrew inscription in the top-right corner, outside the wordmark. */
+header #dashboardBsd { position:absolute; right:28px; top:12px; font:700 18px/1.2 Arial,sans-serif; color:#f9e8cb; white-space:nowrap; }
+html.ma-mobile body > header #dashboardBsd { right:max(16px,env(safe-area-inset-right,0px)); top:calc(15px + env(safe-area-inset-top,0px)); }
+html.ma-mobile body > header h2 { padding-right:52px!important; }
