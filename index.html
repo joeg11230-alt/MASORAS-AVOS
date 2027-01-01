@@ -1,5 +1,8 @@
 <!doctype html>
 <html>
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><title>Masoras Avos</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff}#appframe{border:0;width:100%;height:100%;display:block}</style></head>
-<body><iframe id="appframe" src="app.html?build=20261231-barcode-receiving-v30" title="Masoras Avos" allow="camera"></iframe></body></html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><title>Masoras Avos</title><link rel="manifest" href="masoras.webmanifest?build=20261231-mobile-v1"><link rel="apple-touch-icon" href="masoras-touch-icon.png"><script>
+/* Use top-level camera access on touch devices. The desktop iframe stays unchanged. */
+(()=>{const apple=/iPad|iPhone|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);if(!apple&&!(navigator.maxTouchPoints>0&&matchMedia('(pointer: coarse)').matches))return;const target=new URL('app.html',location.href);target.search=location.search;target.searchParams.set('build','20261231-mobile-v1');target.hash=location.hash;location.replace(target.href);})();
+</script><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#fff}#appframe{border:0;width:100%;height:100%;display:block}</style></head>
+<body><iframe id="appframe" src="app.html?build=20261231-mobile-v1" title="Masoras Avos" allow="camera"></iframe></body></html>
 

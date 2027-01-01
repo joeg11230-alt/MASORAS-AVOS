@@ -1,0 +1,52 @@
+name: Mobile compatibility preview checks
+on:
+  push:
+    branches: [mobile-ipad-iphone-20261231]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulated-device-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/mobile-compat.test.mjs
+      - name: Install isolated test browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ma-browser" playwright@1.52.0 --no-audit --no-fund
+          "$RUNNER_TEMP/ma-browser/node_modules/.bin/playwright" install --with-deps "${{ matrix.browser }}"
+      - name: Serve candidate and unchanged desktop baseline
+        run: |
+          mkdir -p "$RUNNER_TEMP/ma-test"
+          git worktree add --detach "$RUNNER_TEMP/ma-test/baseline" 3e6d045e833697f4664901cf8cb05cb8802c8582
+          ln -s "$GITHUB_WORKSPACE" "$RUNNER_TEMP/ma-test/repo"
+          python3 - <<'PY'
+          import os, struct
+          w,h=80,80
+          pixels=bytes([240,200,180])*(w*h)
+          header=b'BM'+struct.pack('<IHHI',54+len(pixels),0,0,54)
+          dib=struct.pack('<IiiHHIIiiII',40,w,h,1,24,0,len(pixels),0,0,0,0)
+          open(os.path.join(os.environ['RUNNER_TEMP'],'ma-test-photo.bmp'),'wb').write(header+dib+pixels)
+          PY
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/ma-test" > "$RUNNER_TEMP/ma-server.log" 2>&1 &
+      - name: Compare desktop and emulate phone/tablet layouts
+        env:
+          MA_BROWSER: ${{ matrix.browser }}
+          NODE_PATH: ${{ runner.temp }}/ma-browser/node_modules
+        run: node tests/mobile-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-checks-${{ matrix.browser }}
+          path: ${{ runner.temp }}/ma-test-results-${{ matrix.browser }}.json
+          if-no-files-found: ignore
