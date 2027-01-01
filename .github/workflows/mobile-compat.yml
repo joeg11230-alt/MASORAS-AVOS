@@ -1,7 +1,7 @@
 name: Mobile compatibility preview checks
 on:
   push:
-    branches: [mobile-ipad-iphone-20261231]
+    branches: [mobile-ipad-iphone-20261231, ma-central-branding-20261231]
   workflow_dispatch:
 permissions:
   contents: read
@@ -76,3 +76,4 @@ jobs:
           psql -h localhost -U postgres -d ma_test -v ON_ERROR_STOP=1 -f tests/receipt-signatures-fixture.sql
           psql -h localhost -U postgres -d ma_test -v ON_ERROR_STOP=1 -f receipt-signatures-v31.sql
           psql -h localhost -U postgres -d ma_test -v ON_ERROR_STOP=1 -f tests/receipt-signatures-verify.sql
+          psql -h localhost -U postgres -d ma_test -v ON_ERROR_STOP=1 -f tests/app-branding-verify.sql

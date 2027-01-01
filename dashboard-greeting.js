@@ -34,7 +34,7 @@
   }
 
   function ensureGreeting(){
-    const brand=[...document.querySelectorAll('header *, .brand, h1, h2')].find(el=>/MASORAS AVOS/i.test((el.textContent||'').trim()));
+    const brand=document.querySelector('header h2');
     if(!brand)return null;
     let wrap=document.querySelector('#dashboardGreetingWrap');
     if(!wrap){
