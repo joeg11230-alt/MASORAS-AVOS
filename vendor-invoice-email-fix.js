@@ -39,7 +39,12 @@
     const id=currentVendorId();if(!id)return alert('Save the vendor profile first, then add an invoice.');
     const im=invoiceModal();if(!im)return alert('Invoice form is unavailable. Please refresh the app.');
     resetInvoiceForm(id);im.classList.add('show');
-    setTimeout(()=>{(scan?im.querySelector('#invoiceFile'):im.querySelector('#invoiceNumber'))?.click?.();if(!scan)im.querySelector('#invoiceNumber')?.focus();},50);
+    if(scan&&window.maInvoiceScanner){
+      const pending=window.maPendingScannedInvoice;
+      const apply=r=>{if(!r)return;if(r.invoice)im.querySelector('#invoiceNumber').value=r.invoice;if(r.date)im.querySelector('#invoiceDate').value=r.date;if(r.total)im.querySelector('#invoiceAmount').value=r.total;if(r.file&&!window.maInvoiceScanner.assignFile(im.querySelector('#invoiceFile'),r.file))alert('Please attach the original invoice file manually.');};
+      if(pending&&String(pending.vendorId)===String(id)){apply(pending.result);window.maPendingScannedInvoice=null;}
+      else window.maInvoiceScanner.open({vendor:currentVendorName(),mode:'invoice'}).then(apply);
+    }else setTimeout(()=>{(scan?im.querySelector('#invoiceFile'):im.querySelector('#invoiceNumber'))?.click?.();if(!scan)im.querySelector('#invoiceNumber')?.focus();},50);
   }
 
   async function loadInvoices(vendorId=currentVendorId()){

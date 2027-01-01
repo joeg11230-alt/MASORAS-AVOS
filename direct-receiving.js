@@ -38,7 +38,7 @@
         <label>Received by<select id="drReceiver" required><option value="">Select employee…</option><option>Yossi</option><option>Henry</option><option value="__other">Other — enter name</option></select></label>
         <label id="drOtherLabel" hidden>Employee name<input id="drOther" maxlength="100"></label>
         <label>Invoice / delivery slip #<input id="drRef" maxlength="160" placeholder="Optional"></label>
-        <label>Invoice / delivery slip photo<input id="drPhoto" type="file" accept="image/*"></label>
+        <label>Invoice / delivery slip photo<input id="drPhoto" type="file" accept="image/*"></label><button type="button" id="drScanInvoice">Scan Invoice / Delivery Slip</button>
         <label>Receiving notes<textarea id="drNotes" maxlength="2000" rows="2" placeholder="Optional"></textarea></label>
       </div>
       <div id="drLines"></div>
@@ -73,7 +73,7 @@
       if(!await getPermission())throw Error('Your user account does not have permission to receive deliveries.');
       const [v,p,h]=await Promise.all([
         db.from('vendors').select('id,vendor').eq('is_active',true).order('vendor'),
-        db.from('inventory_items').select('id,item,vendor,unit,brand,qty_on_hand,inventory_type,is_active,pounds_per_case').eq('is_active',true).order('item'),
+        db.from('inventory_items').select('id,item,vendor,unit,brand,qty_on_hand,inventory_type,is_active,pounds_per_case,barcode,case_barcode,sku,case_pack,vendor_item_description').eq('is_active',true).order('item'),
         db.from('direct_inventory_deliveries').select('received_by').order('recorded_at',{ascending:false}).limit(100)
       ]);
       if(v.error||p.error)throw v.error||p.error;
@@ -95,7 +95,7 @@
     const el=document.createElement('div');el.className='dr-row';
     el.innerHTML=`
       <div class="dr-grid">
-        <label>Product<select class="dr-product" required>${productOptions()}</select></label>
+        <label>Product<select class="dr-product" required>${productOptions()}</select><button type="button" class="dr-scan-product">Scan Barcode</button></label>
         <label>Received quantity<input class="dr-qty" type="number" min="0.000001" max="1000000" step="any" required placeholder="0"></label><label class="dr-qty-mode-label" hidden>Enter quantity as<select class="dr-qty-mode"><option value="stock">Cases</option><option value="lb">Pounds (lb)</option></select></label>
         <label>Stock unit<input class="dr-unit" readonly placeholder="Select a product"></label>
       </div>
@@ -107,7 +107,7 @@
           <label>Inventory<select class="dr-type"><option>Kitchen</option><option>Maintenance</option></select></label>
           <label>Category<input class="dr-category" maxlength="100" placeholder="Frozen, dry goods, etc."></label>
           <label class="dr-case-weight-label" hidden>Pounds per case<input class="dr-case-weight" type="number" min="0.000001" max="1000000" step="any" placeholder="e.g. 12"></label><label>Brand<input class="dr-brand" maxlength="120"></label>
-          <label>Item #<input class="dr-sku" maxlength="100"></label>
+          <label>Item #<input class="dr-sku" maxlength="100"></label><label>Individual product UPC<input class="dr-barcode" maxlength="256"></label><label>Case barcode<input class="dr-case-barcode" maxlength="256"></label><label>Case pack<input class="dr-case-pack" maxlength="120" placeholder="e.g. 4 x 1 gal"></label><label>Price per stock unit ($)<input class="dr-new-price" min="0" step="0.01" type="number"></label>
         </div>
       </div>
       <div class="dr-actions"><span class="dr-stock muted"></span><b class="dr-weight-preview" style="color:#176741" aria-live="polite"></b><label class="dr-check"><input type="checkbox" class="dr-only"> Already counted — record receipt only</label><button type="button" class="dr-remove">Remove</button></div>`;
@@ -123,10 +123,37 @@
       syncUnit()}
     sel.onchange=update;nu.onchange=syncUnit;custom.oninput=syncUnit;
     el.querySelector('.dr-remove').onclick=()=>{el.remove();if(!lines.children.length)addLine()};
-    update();
+    el.querySelector('.dr-scan-product').onclick=async()=>{
+      if(!selectedVendor())return alert('Select the vendor first.');
+      const scanner=window.maProductScanner;if(!scanner)return alert('Scanner unavailable. Refresh the app.');
+      const code=await scanner.scan();if(!code||!el.isConnected)return;
+      const allMatches=scanner.match(productList,code),matches=allMatches.filter(p=>p.vendor===selectedVendor()?.vendor);
+      if(matches.length){const hit=await scanner.choose(matches);if(!hit)return;if(sel.value&&sel.value!==String(hit.id)&&!confirm('Replace the product in this line?'))return;const oldQty=qty.value;sel.value=String(hit.id);update();if(oldQty&&confirm('Keep the entered quantity for the scanned item?')){qty.value=oldQty;showWeight()}qty.focus();return}
+      if(allMatches.length&&!confirm('This barcode matches '+allMatches.map(x=>x.item+' ('+x.vendor+')').join(', ')+'. Create a separate item for this selected vendor?'))return;
+      if(sel.value&&sel.value!=='__new'&&!confirm('Replace this line with a new item?'))return;
+      if(!confirm('Barcode not found under this vendor. Add a new product to the delivery?'))return;
+      const type=await scanner.codeType();if(!type||!el.isConnected)return;
+      if(sel.value!=='__new'){sel.value='__new';update()}
+      el.querySelector(type==='barcode'?'.dr-barcode':'.dr-case-barcode').value=code;name.focus();
+    };
+    update();return el;
   }
   $('#drVendor').onchange=()=>{lines.querySelectorAll('.dr-product').forEach(el=>{el.innerHTML=productOptions();el.value='';el.onchange()})};
   $('#drAdd').onclick=addLine;
+  $('#drScanInvoice').onclick=async()=>{
+    const vendor=selectedVendor();if(!vendor)return alert('Select the vendor first.');
+    if(!window.maInvoiceScanner)return alert('Invoice scanner unavailable. Refresh the app.');
+    const reviewed=await window.maInvoiceScanner.open({vendor:vendor.vendor,products:productList.filter(p=>p.vendor===vendor.vendor),file:$('#drPhoto').files[0]||null});
+    if(!reviewed||form.hidden||selectedVendor()?.id!==vendor.id)return;
+    if(reviewed.invoice&&(!$('#drRef').value||confirm('Replace the invoice / slip number?')))$('#drRef').value=reviewed.invoice;
+    if(reviewed.preview&&(!$('#drPhoto').files.length||confirm('Replace the attached delivery photo?')))if(!window.maInvoiceScanner.assignFile($('#drPhoto'),reviewed.preview))alert('Please attach the delivery photo manually.');
+    if(reviewed.pages>1)alert('The first PDF page is attached to Direct Delivery History. Save the full PDF in Vendor Invoices if needed.');
+    const duplicates=reviewed.lines.filter(p=>[...lines.children].some(el=>el.querySelector('.dr-product').value===String(p.id)));
+    if(duplicates.length&&!confirm('Some reviewed items are already in this delivery. Replace their quantities with the reviewed amounts?'))return;
+    for(const r of reviewed.lines){let el=[...lines.children].find(x=>x.querySelector('.dr-product').value===String(r.id))||[...lines.children].find(x=>!x.querySelector('.dr-product').value&&!x.querySelector('.dr-qty').value)||addLine();if(!el){alert('Maximum 100 product lines reached.');break}const sel=el.querySelector('.dr-product');sel.value=String(r.id);sel.onchange();const qty=el.querySelector('.dr-qty');qty.value=String(r.quantity);qty.oninput();if(r.price!=null){const notes=$('#drNotes');const txt='Invoice price for '+(productList.find(x=>String(x.id)===String(r.id))?.item||r.id)+': $'+r.price.toFixed(2);if(!notes.value.includes(txt)&&notes.value.length+txt.length<2000)notes.value+=(notes.value?'\n':'')+txt}}
+    if(reviewed.date||reviewed.total){const notes=$('#drNotes');const txt=[reviewed.date?'Invoice date: '+reviewed.date:'',reviewed.total?'Invoice total: $'+reviewed.total:''].filter(Boolean).join(' · ');if(!notes.value.includes(txt)&&notes.value.length+txt.length<2000)notes.value+=(notes.value?'\n':'')+txt}
+    setMessage(formMsg,'Review the delivery quantities, receipt date/time and employee. Nothing has been recorded yet.');
+  };
   $('#drOpen').onclick=startForm;
   $('#drCancel').onclick=()=>{if(!busy&&confirm('Discard this unsaved delivery?')){form.hidden=true;form.reset();lines.replaceChildren();setMessage(formMsg,'')}};
   async function compressedPhoto(file){
@@ -156,13 +183,15 @@
         if(!id||!Number.isFinite(qty)||qty<=0||qty>1000000||!u)throw Error('Each line needs a product, positive quantity and valid stock unit.');
         if(id==='__new'){
           const name=get('.dr-name').value.trim();if(!name)throw Error('Enter the new product name.');const k='new:'+name.toLowerCase();if(selected.has(k))throw Error('Combine duplicate product lines.');selected.add(k);
-          return {item_id:null,name,quantity:qty,unit:u,quantity_unit:inputMode,expected_case_weight:weight,pounds_per_case:weight,inventory_type:get('.dr-type').value,category:get('.dr-category').value.trim(),brand:get('.dr-brand').value.trim(),sku:get('.dr-sku').value.trim(),receipt_only:false}
+          return {item_id:null,name,quantity:qty,unit:u,quantity_unit:inputMode,expected_case_weight:weight,pounds_per_case:weight,inventory_type:get('.dr-type').value,category:get('.dr-category').value.trim(),brand:get('.dr-brand').value.trim(),sku:get('.dr-sku').value.trim(),barcode:get('.dr-barcode').value.trim(),case_barcode:get('.dr-case-barcode').value.trim(),case_pack:get('.dr-case-pack').value.trim(),price:get('.dr-new-price').value||null,receipt_only:false}
         }
         if(selected.has(id))throw Error('Combine duplicate product lines.');selected.add(id);
         return {item_id:Number(id),quantity:qty,unit:u,quantity_unit:inputMode,expected_case_weight:weight,receipt_only:get('.dr-only').checked}
       });
       if(!pLines.length)throw Error('Add at least one product.');
       const count=pLines.filter(x=>!x.receipt_only).length;
+      const reference=$('#drRef').value.trim();
+      if(count&&reference&&Array.isArray(queues)&&queues.some(q=>String(q.vendor_id)===String(vendor.id)&&Array.isArray(q.receipt_history)&&q.receipt_history.some(h=>String(h.reference||'').trim().toLowerCase()===reference.toLowerCase()))&&!confirm('This invoice/slip number is already recorded on a PO for this vendor. Verify these are separate quantities. Continue only if the stock has not already been counted.'))return;
       if(!confirm('Record delivery for '+vendor.vendor+' on '+dateLabel(date)+' at '+timeLabel(time)+' ET? '+count+' line(s) will increase inventory; '+(pLines.length-count)+' will be receipt only.'))return;
       setBusy(true);setMessage(formMsg,'Recording delivery…');
       const photo=await compressedPhoto($('#drPhoto').files[0]);
@@ -204,3 +233,4 @@
   db.auth.onAuthStateChange((_event,session)=>setTimeout(()=>{if(!session){activeUser=null;loadGeneration++;canReceive=false;form.hidden=true;form.reset();lines.replaceChildren();$('#drOpen').hidden=true;$('#drHistoryList').replaceChildren();$('#drHistory').open=false;setMessage(msg,'')}else shown()},0));
   shown();
 })();
+
