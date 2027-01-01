@@ -396,7 +396,26 @@ function bindProductFilters(){
 function togglePass(id,b){let i=$(id);i.type=i.type==='password'?'text':'password';b.textContent=i.type==='password'?'Show':'Hide'}
 async function boot(){let saved=localStorage.getItem('yma_saved_email');if(saved)$('#email').value=saved;$('#remember').checked=localStorage.getItem('yma_remember')!=='false';const {data:{session}}=await db.auth.getSession();showSession(session);db.auth.onAuthStateChange((e,s)=>{if(e==='PASSWORD_RECOVERY')$('#resetModal').classList.add('show');showSession(s)})}
 function showSession(s){$('#auth').hidden=!!s;$('#app').hidden=!s;if(s){$('#who').textContent=s.user.email;loadAll();if(!subscribed){subscribe();subscribed=true}}}
-async function loadAll(){let[a,b,q]=await Promise.all([db.from('inventory_items').select('*').order('vendor').order('item'),db.from('vendors').select('*').order('vendor'),db.from('vendor_order_queue').select('*').in('status',['queued','ordered','received']).order('added_at',{ascending:false})]);if(a.error)return alert(a.error.message);if(b.error)return alert(b.error.message);if(q.error)return alert(q.error.message);items=a.data||[];vendors=b.data||[];queues=q.data||[];render()}
+let inventoryRefreshTail=Promise.resolve();
+async function fetchInventoryPages(){
+  const rows=[], pageSize=15;
+  for(let offset=0;;offset+=pageSize){
+    const result=await db.from('inventory_items').select('*').order('vendor').order('item').order('id').range(offset,offset+pageSize-1);
+    if(result.error)return result;
+    const page=result.data||[];rows.push(...page);
+    if(page.length<pageSize)return {data:rows,error:null};
+  }
+}
+async function loadAll(){
+  const run=async()=>{
+    let[a,b,q]=await Promise.all([fetchInventoryPages(),db.from('vendors').select('*').order('vendor'),db.from('vendor_order_queue').select('*').in('status',['queued','ordered','received']).order('added_at',{ascending:false})]);
+    if(a.error||b.error||q.error){console.error('Dashboard refresh failed',a.error||b.error||q.error);return;}
+    items=a.data||[];vendors=b.data||[];queues=q.data||[];render();
+  };
+  const next=inventoryRefreshTail.then(run,run);
+  inventoryRefreshTail=next.catch(e=>console.error('Dashboard refresh failed',e));
+  return next;
+}
 function render(){renderInventory();renderNeeds();renderQueues();renderReceiving();renderVendors();renderPurchaseOrders()}
 function openPOVendorPicker(){const dlg=document.createElement('dialog');dlg.style.cssText='width:min(480px,90vw);padding:20px;border:1px solid #aaa;border-radius:12px';dlg.innerHTML='<h2>Create Purchase Order</h2><p>Select a vendor to add existing or new products to your purchase order.</p><label>Vendor<select id="poPickVendor" style="width:100%"><option value="">Select vendor…</option></select></label><div class="row" style="margin-top:15px"><button class="primary" id="poPickContinue">Continue</button><button id="poPickCancel">Cancel</button></div>';const sel=dlg.querySelector('select');[...vendors].sort((a,b)=>String(a.vendor).localeCompare(String(b.vendor))).forEach(v=>{const opt=document.createElement('option');opt.value=v.id;opt.textContent=v.vendor;sel.append(opt)});document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.querySelector('#poPickCancel').onclick=()=>dlg.close();dlg.querySelector('#poPickContinue').onclick=async()=>{if(!sel.value)return alert('Select a vendor first.');const id=Number(sel.value);dlg.close();await openVendor(id);setTimeout(()=>document.querySelector('#vendorQuickOrderSection')?.scrollIntoView({block:'start',behavior:'smooth'}),250)};dlg.showModal()}
 function renderPurchaseOrders(){const host=document.getElementById('poListRows');if(!host)return;const search=document.getElementById('poListSearch'),filter=document.getElementById('poListStatus');search.oninput=filter.onchange=renderPurchaseOrders;const groups=new Map();for(const q of queues){if(!q.purchase_order_number)continue;const key=q.vendor_id+'|'+q.purchase_order_number; if(!groups.has(key))groups.set(key,[]);groups.get(key).push(q)}const orders=[...groups.values()].map(rows=>{const q=rows[0],vendor=vendorById(q.vendor_id)?.vendor||'Vendor',status=rows.some(x=>x.status==='queued')?'Draft':rows.some(x=>x.status==='ordered')?(rows.some(x=>Number(x.received_qty)>0||x.status==='received')?'Partially Received':'Open'):'Completed';return {rows,q,vendor,status}});const shown=orders.filter(o=>(!filter.value||o.status===filter.value)&&[o.vendor,o.q.purchase_order_number].join(' ').toLowerCase().includes(search.value.toLowerCase()));host.innerHTML='<p class="muted">'+shown.length+' purchase order(s)</p>'+shown.map((o,i)=>'<div class="card" style="margin:10px 0"><div class="queue-title"><div><b>PO # '+esc(o.q.purchase_order_number)+'</b> · '+esc(o.vendor)+' <span class="badge">'+o.status+'</span><div class="muted">Ordered: '+esc(o.q.po_issue_date||'Not set')+' | Requested: '+esc(o.q.requested_delivery_date||'Not set')+' | '+o.rows.length+' item(s)</div></div><button type="button" data-po-list="'+i+'">Open PO</button></div></div>').join('')+(!shown.length?'<p>No matching purchase orders.</p>':'');host.querySelectorAll('[data-po-list]').forEach(b=>b.onclick=()=>{const o=shown[Number(b.dataset.poList)];if(o.status==='Draft')window.openPurchaseOrder(o.q.vendor_id);else window.openSavedPurchaseOrder(o.q.vendor_id,o.rows.map(x=>x.id))})}
