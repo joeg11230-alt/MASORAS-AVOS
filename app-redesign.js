@@ -10,7 +10,6 @@
     nav .tab{min-height:40px;border-radius:12px!important;padding:9px 14px!important;box-shadow:0 2px 5px rgba(15,35,55,.06)!important}
     main.wrap{max-width:1320px!important;padding:22px 18px 60px!important}
     #profile>.card{max-width:1320px!important;padding:0!important;background:transparent!important;border:0!important;box-shadow:none!important}
-    #profile>.card>div:first-child{display:none!important}
     #profile #orgProfileView{margin-top:0!important}
     .ma26-shell{display:grid;gap:18px}
     .ma26-hero{position:relative;overflow:hidden;border-radius:24px;padding:28px 30px;background:linear-gradient(120deg,#173b66,#235d85 55%,#168b88);color:white;box-shadow:0 14px 35px rgba(23,59,102,.19)}
@@ -63,10 +62,9 @@
         <button class="ma26-op" data-open="nav .tab[data-tab='vendors']"><i class="bi bi-truck"></i><b>Vendors</b><span>Vendor profiles, items and ordering</span></button>
 <button class="ma26-op" data-open="nav .tab[data-tab='purchaseorders']"><i class="bi bi-file-earmark-text"></i><b>Purchase Orders</b><span>Draft, open and completed POs</span></button>
       </div>
-      <div class="ma26-profile-wrap"><div class="ma26-profile-head"><div><h3>Organization Information</h3><div class="muted">Contact and profile information</div></div><button id="ma26EditProfile" class="primary"><i class="bi bi-pencil-square"></i> Edit Profile</button></div><div id="ma26ProfileMount"></div></div>`;
+      <div class="ma26-profile-wrap"><div class="ma26-profile-head"><div><h3>Organization Information</h3><div class="muted">Contact and profile information</div></div></div><div id="ma26ProfileMount"></div></div>`;
     shell.querySelector('#ma26ProfileMount').appendChild(original);
     shell.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>clickTab(b.dataset.open));
-    shell.querySelector('#ma26EditProfile').onclick=()=>document.querySelector('#editOrgProfile')?.click();
     document.querySelector('.ma-dashboard')?.remove();
   }
   function apply(){buildDashboard();document.querySelector('.ma-dashboard')?.remove()}

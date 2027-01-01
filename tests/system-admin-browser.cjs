@@ -6,11 +6,11 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
 (async()=>{
   const browserType=process.env.MA_BROWSER==='webkit'?webkit:chromium;
   const browser=await browserType.launch({headless:true,...(process.env.MA_CHROMIUM_PATH&&browserType===chromium?{executablePath:process.env.MA_CHROMIUM_PATH}:{}),...(browserType===chromium?{args:['--no-sandbox']}: {})});
-  async function check(name,role,active,device){
+  async function check(name,role,active,device,profileAccess=true){
     const mobile=!!device;
     const ctx=await browser.newContext(mobile?{viewport:device.size,isMobile:true,hasTouch:true,userAgent:device.ua}: {viewport:{width:1440,height:900}});
     try{
-      const stub=fixture.replace("role:'owner',active:true","role:"+JSON.stringify(role)+",active:"+active).replace("sections:[]}],vendor_order_queue","sections:['organization_profile','kitchen','systemAdministration']}],vendor_order_queue").replace("name==='current_app_role'?'owner'","name==='current_app_role'?"+JSON.stringify(role));
+      const stub=fixture.replace("role:'owner',active:true","role:"+JSON.stringify(role)+",active:"+active).replace("sections:[]}],vendor_order_queue","sections:"+JSON.stringify(profileAccess?['organization_profile','kitchen','systemAdministration']:['kitchen','systemAdministration'])+"}],vendor_order_queue").replace("name==='current_app_role'?'owner'","name==='current_app_role'?"+JSON.stringify(role));
       await ctx.route('**/*',async r=>{
         const u=r.request().url();
         if(u.startsWith(new URL(url).origin+'/'))return r.continue();
@@ -29,6 +29,16 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
         assert.equal(await date.evaluate(el=>getComputedStyle(el).color),'rgb(249, 232, 203)');
         assert.ok((await target.locator('#dashboardGregorianClock').textContent()).match(/\d:\d{2}/));
         assert.equal(await date.evaluate(el=>{const a=el.getBoundingClientRect(),b=document.querySelector('header').getBoundingClientRect();return a.bottom<=b.bottom+1&&a.right<=b.right+1&&a.left>=b.left-1}),true,'Hebrew date fits in the header');
+      }
+      if(active){
+        const edit=target.locator('#editOrgProfile');
+        assert.equal(await target.locator('#profile #editOrgProfile,#ma26EditProfile').count(),0,'old profile edit buttons removed');
+        const allowed=role==='owner'||(role==='editor'&&profileAccess);
+        if(allowed){
+          await edit.waitFor({state:'visible',timeout:15000});
+          assert.equal(await edit.evaluate(b=>b.previousElementSibling?.id==='permissionRoleBadge'&&b.nextElementSibling?.id==='signout'),true,'Edit Profile between role badge and Sign Out');
+          assert.equal(await edit.evaluate(b=>{const r=b.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}),true,'button fits in account bar');
+        }else{await edit.waitFor({state:'hidden'});}
       }
       if(role==='owner'&&active){
         const admin=target.locator('nav .tab[data-tab="systemAdministration"]');
@@ -54,11 +64,27 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
         await target.locator('#addPermissionUser').click();
         await target.locator('#inviteUserModal.show').waitFor({state:'visible'});
         await target.locator('#inviteClose').click();
+        await target.locator('#editOrgProfile').click();
+        await target.locator('#orgProfileModal.show').waitFor({state:'visible'});
+        assert.equal(await target.locator('#orgName').inputValue(),'MASORAS AVOS');
+        assert.equal(await target.locator('#orgPhoneExt').inputValue(),'123');
+        await target.locator('#orgProfileCancel').click();
+        assert.equal(await target.locator('#systemAdministration').evaluate(s=>s.classList.contains('active')),true,'editor opens from the current tab');
         assert.equal(await target.locator('#app').evaluate(()=>window.__writes.length),0);
         if(mobile)await target.locator('#maMobileMenuToggle').click();
         await target.locator('nav .tab[data-tab="profile"]').click();
         assert.equal(await target.locator('#profile').evaluate(s=>s.classList.contains('active')),true);
         assert.equal(await target.locator('#systemAdministration').isVisible(),false);
+        if(!mobile){
+          // Saving through the relocated editor writes only to the mocked organization profile.
+          await target.locator('#editOrgProfile').click();await target.locator('#orgProfileModal.show').waitFor({state:'visible'});
+          await target.locator('#orgPhoneExt').fill('456');await target.locator('#orgProfileForm button.primary').click();
+          await target.locator('#orgProfileModal').waitFor({state:'hidden'});
+          const writes=await target.locator('#app').evaluate(()=>window.__writes.filter(x=>x.table==='organization_profile'));
+          assert.equal(writes.length,1);assert.equal(writes[0].patch.phone_ext,'456');
+          await target.locator('#editOrgProfile').click();await target.locator('#orgProfileModal.show').waitFor({state:'visible'});
+          assert.equal(await target.locator('#orgPhoneExt').inputValue(),'456');await target.locator('#orgProfileCancel').click();
+        }
       } else {
         await page.waitForTimeout(2000);
         assert.equal(await target.locator('nav .tab[data-tab="systemAdministration"],#systemAdministration,#maDeviceCheckCard,#maAppBrandSettings,#usersPermissionsCard').count(),0);
@@ -74,6 +100,7 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
     await check('iPad owner','owner',true,ipad);
     await check('viewer with Organization Profile access','viewer',true,phone);
     await check('editor with Organization Profile access','editor',true);
+    await check('editor without Organization Profile access','editor',true,undefined,false);
     await check('inactive owner','owner',false);
   }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

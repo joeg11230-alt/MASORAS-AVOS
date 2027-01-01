@@ -16,22 +16,28 @@
     ['sales_transportation','Transportation Invoices & Lending','salesTransportationAccess']
   ];
   const esc=s=>String(s??'').replace(/[&<>\"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[m]));
-  let me=null,managedUsers=[],permissionRequest=0,adminAuthorized=false;
+  let me=null,managedUsers=[],permissionRequest=0,adminAuthorized=false,profileEditAuthorized=false;
 
   const canSection=key=>!!me&&(me.role==='owner'||(me.sections||[]).includes(key));
   const canEdit=key=>canSection(key)&&['owner','editor'].includes(me?.role);
+
+  function setProfileEditAccess(allowed){
+    const edit=document.querySelector('#editOrgProfile');if(edit)edit.hidden=!allowed;
+    if(!allowed)document.querySelector('#orgProfileModal')?.classList.remove('show');
+  }
 
   async function loadMe(){
     const request=++permissionRequest;
     const {data:{session}}=await db.auth.getSession();
     if(request!==permissionRequest)return;
-    if(!session){me=null;adminAuthorized=false;managedUsers=[];removeSystemAdmin();return;}
+    if(!session){me=null;adminAuthorized=false;profileEditAuthorized=false;managedUsers=[];setProfileEditAccess(false);removeSystemAdmin();return;}
     const email=session.user.email||'';
     const r=await db.from('app_users').select('*').ilike('email',email).maybeSingle();
     if(request!==permissionRequest||document.querySelector('#app')?.hidden)return;
-    if(r.error){console.error(r.error);adminAuthorized=false;removeSystemAdmin();return;}
+    if(r.error){console.error(r.error);adminAuthorized=false;profileEditAuthorized=false;setProfileEditAccess(false);removeSystemAdmin();return;}
     me=r.data||{email,role:'none',sections:[],active:false};
     adminAuthorized=me.active===true&&me.role==='owner';
+    profileEditAuthorized=me.active===true&&canEdit('organization_profile');
     applyPermissions();
     if(me.active&&me.role==='owner')await loadManagedUsers();
   }
@@ -39,7 +45,7 @@
   function roleBadge(){
     const who=document.querySelector('#who'); if(!who||!me)return;
     let b=document.querySelector('#permissionRoleBadge');
-    if(!b){b=document.createElement('span');b.id='permissionRoleBadge';b.style.cssText='margin-left:8px;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#e8f1f8;color:#123b60';who.after(b)}
+    if(!b){b=document.createElement('span');b.id='permissionRoleBadge';b.style.cssText='padding:3px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#e8f1f8;color:#123b60';const actions=document.querySelector('#accountActions');if(actions)actions.prepend(b);else who.after(b)}
     b.textContent=me.role==='owner'?'OWNER':me.role==='editor'?'EDITOR':me.role==='viewer'?'VIEW ONLY':'NO ACCESS';
   }
 
@@ -74,6 +80,7 @@
     roleBadge();
     if(!adminAuthorized||!me.active||me.role!=='owner')removeSystemAdmin();
     if(!me.active||me.role==='none'){
+      setProfileEditAccess(false);
       const app=document.querySelector('#app');
       if(app)app.innerHTML='<div class="wrap"><div class="card"><h2>Access not assigned</h2><p>Your account is signed in, but an owner has not granted access yet.</p><button id="permissionSignout">Sign Out</button></div></div>';
       document.querySelector('#permissionSignout')?.addEventListener('click',()=>db.auth.signOut());
@@ -97,7 +104,7 @@
   function applyActionVisibility(){
     if(!me)return;
     const viewer=me.role==='viewer';
-    hide('#editOrgProfile',!canEdit('organization_profile'));
+    setProfileEditAccess(profileEditAuthorized&&me.active===true&&canEdit('organization_profile'));
     hide('#addVendor',!canEdit('vendors'));
     hide('#addManualQueue',!canEdit('order_queues'));
     hide('.add-q,.add-all',!(canEdit('needs_ordering')||canEdit('order_queues')));
@@ -194,8 +201,8 @@
 
   function watch(){
     const app=document.querySelector('#app');
-    if(app)new MutationObserver(()=>{if(app.hidden){permissionRequest++;me=null;adminAuthorized=false;managedUsers=[];removeSystemAdmin();}else setTimeout(loadMe,100)}).observe(app,{attributes:true,attributeFilter:['hidden']});
-    try{db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||!session){permissionRequest++;me=null;adminAuthorized=false;managedUsers=[];removeSystemAdmin();}else if(event==='SIGNED_IN'&&me&&me.email?.toLowerCase()!==session.user?.email?.toLowerCase()){permissionRequest++;me=null;adminAuthorized=false;managedUsers=[];removeSystemAdmin();setTimeout(loadMe,0);}});}catch{}
+    if(app)new MutationObserver(()=>{if(app.hidden){permissionRequest++;me=null;adminAuthorized=false;profileEditAuthorized=false;managedUsers=[];setProfileEditAccess(false);removeSystemAdmin();}else setTimeout(loadMe,100)}).observe(app,{attributes:true,attributeFilter:['hidden']});
+    try{db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||!session){permissionRequest++;me=null;adminAuthorized=false;profileEditAuthorized=false;managedUsers=[];setProfileEditAccess(false);removeSystemAdmin();}else if(event==='SIGNED_IN'&&me&&me.email?.toLowerCase()!==session.user?.email?.toLowerCase()){permissionRequest++;me=null;adminAuthorized=false;profileEditAuthorized=false;managedUsers=[];setProfileEditAccess(false);removeSystemAdmin();setTimeout(loadMe,0);}});}catch{}
     const nav=document.querySelector('nav');
     if(nav)new MutationObserver(()=>{if(me)setTimeout(applyPermissions,0)}).observe(nav,{childList:true,subtree:true});
     document.addEventListener('click',()=>{if(me)setTimeout(applyActionVisibility,0)},true);
