@@ -23,6 +23,10 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  await target.waitForFunction(()=>document.querySelector('#maAppName')?.textContent==='Masoras Avos Central'&&!!document.querySelector('#maAppBrandSettings'));
  assert.equal(await target.locator('#maAppTagline').textContent(),'One Platform. Complete Control.');
  assert.equal(await page.title(),'MA Central');
+ assert.ok((await target.locator('link[rel="apple-touch-icon"]').getAttribute('href')).includes('ma-central-navy-touch.png'));
+ assert.ok((await target.locator('[data-ma-login-icon]').getAttribute('src')).includes('ma-central-icon-512.png'));
+ const defaultManifest=await target.evaluate(async()=>fetch(document.querySelector('link[rel=manifest]').href).then(r=>r.json()));
+ assert.equal(defaultManifest.name,'MA Central');assert.deepEqual(defaultManifest.icons.map(i=>i.src),['ma-central-navy-192.png','ma-central-navy-512.png']);
  assert.equal(await target.locator('#maAppName').getAttribute('aria-label'),'MA Central — Masoras Avos Central');
  assert.deepEqual(await target.locator('#maAppName .ma-word-initial').allTextContents(),['M','A']);
  assert.deepEqual(await target.locator('#maAppName .ma-word-tail').allTextContents(),['asoras','vos']);
@@ -96,7 +100,14 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  assert.equal(manifest.name,'MA Central Test');assert.equal(manifest.description,'Test tagline');assert.ok(manifest.icons[0].src.startsWith('data:image/'));
  await target.locator('#maBrandEdit').click();await target.locator('#maBrandForm [data-default]').click();await target.locator('#maBrandForm [type=submit]').click();
  await target.waitForFunction(()=>document.querySelector('#maAppName')?.textContent==='Masoras Avos Central');
- assert.equal(await target.evaluate(()=>__writes.filter(x=>x.table==='app_branding').length),2);
+ // Switch just the Home Screen icon back to the original and back to Navy, with no data migration.
+ await target.locator('#maBrandEdit').click();await target.locator('#maBrandForm [data-crest]').click();
+ await target.waitForFunction(()=>document.querySelector('#maBrandForm [data-message]')?.textContent.includes('Original school crest selected'));
+ await target.locator('#maBrandForm [type=submit]').click();await target.waitForFunction(()=>document.querySelector('link[rel="apple-touch-icon"]')?.href.startsWith('data:image/png;base64,'));
+ assert.equal(await page.title(),'MA Central');assert.equal(await target.locator('#maAppTagline').textContent(),'One Platform. Complete Control.');
+ await target.locator('#maBrandEdit').click();await target.locator('#maBrandForm [data-navy]').click();await target.locator('#maBrandForm [type=submit]').click();
+ await target.waitForFunction(()=>document.querySelector('link[rel="apple-touch-icon"]')?.href.includes('ma-central-navy-touch.png'));
+ assert.equal(await target.evaluate(()=>__writes.filter(x=>x.table==='app_branding').length),4);
  }
  results.push({name,state,pages,errs:errs.slice(0,8)});console.log('PASS',name,'tabs',pages.length,'errors',errs.slice(0,3),'desktop boxes',state.desktopBoxes);await ctx.close();
 }
