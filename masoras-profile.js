@@ -33,12 +33,12 @@
     const p=profile||{},wa=digits(p.whatsapp||p.cell||p.phone),addr=addressLine(p),parts=[];
     if(p.contact_name||p.title||addr){parts.push(`<div class="subcard">${p.contact_name?`<div style="font-size:20px;font-weight:800">${esc(p.contact_name)}</div>`:''}${p.title?`<div class="muted">${esc(p.title)}</div>`:''}${addr?`<div style="margin-top:10px">${addr}</div>`:''}</div>`);}
     const contacts=[];
-    if(p.phone)contacts.push(`<div class="contact-line"><b>Phone:</b> <a href="tel:${esc(p.phone)}">${esc(p.phone)}</a>${p.phone_ext?`<span class="phone-ext-display"> Ext. ${esc(p.phone_ext)}</span>`:''}</div>`);
+    if(p.phone)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" href="tel:${esc(p.phone)}" aria-label="Phone ${esc(p.phone)}${p.phone_ext?` extension ${esc(p.phone_ext)}`:''}"><i class="bi bi-telephone-fill" aria-hidden="true"></i><span class="org-contact-value">${esc(p.phone)}${p.phone_ext?`<span class="phone-ext-display"> Ext. ${esc(p.phone_ext)}</span>`:''}</span></a></div>`);
     if(p.cell)contacts.push(`<div class="contact-line"><b>Cell:</b> <a href="tel:${esc(p.cell)}">${esc(p.cell)}</a></div>`);
-    if(p.whatsapp)contacts.push(`<div class="contact-line"><b>WhatsApp:</b> <a class="iconlink" target="_blank" rel="noopener" href="https://wa.me/${wa}"><i class="bi bi-whatsapp"></i>${esc(p.whatsapp)}</a></div>`);
-    if(p.email)contacts.push(`<div class="contact-line"><b>Email:</b> <a class="iconlink" href="mailto:${encodeURIComponent(p.email)}"><i class="bi bi-envelope-fill"></i>${esc(p.email)}</a></div>`);
+    if(p.whatsapp)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" target="_blank" rel="noopener" href="https://wa.me/${wa}" aria-label="WhatsApp ${esc(p.whatsapp)}"><i class="bi bi-whatsapp" aria-hidden="true"></i><span class="org-contact-value">${esc(p.whatsapp)}</span></a></div>`);
+    if(p.email)contacts.push(`<div class="contact-line"><a class="iconlink org-contact-link" href="mailto:${encodeURIComponent(p.email)}" aria-label="Email ${esc(p.email)}"><i class="bi bi-envelope-fill" aria-hidden="true"></i><span class="org-contact-value">${esc(p.email)}</span></a></div>`);
     if(p.website)contacts.push(`<div class="contact-line"><b>Website:</b> <a target="_blank" rel="noopener" href="${esc(/^https?:\/\//i.test(p.website)?p.website:'https://'+p.website)}">${esc(p.website)}</a></div>`);
-    if(contacts.length)parts.push(`<div class="subcard">${contacts.join('')}</div>`);
+    if(contacts.length)parts.push(`<div class="subcard org-contact-card">${contacts.join('')}</div>`);
     if(p.notes)parts.push(`<div class="subcard" style="white-space:pre-wrap">${esc(p.notes)}</div>`);
     document.querySelector('#orgProfileView').innerHTML=parts.length?`<div style="display:grid;gap:12px">${parts.join('')}</div>`:'<div class="muted">Use Edit Profile to add organization information.</div>';
   }

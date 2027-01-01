@@ -6,6 +6,21 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
 (async()=>{
   const browserType=process.env.MA_BROWSER==='webkit'?webkit:chromium;
   const browser=await browserType.launch({headless:true,...(process.env.MA_CHROMIUM_PATH&&browserType===chromium?{executablePath:process.env.MA_CHROMIUM_PATH}:{}),...(browserType===chromium?{args:['--no-sandbox']}: {})});
+  async function checkContactCard(target,extension){
+    const card=target.locator('#orgProfileView .org-contact-card');
+    await card.waitFor({state:'visible',timeout:15000});
+    assert.equal(await card.count(),1);
+    assert.doesNotMatch(await card.innerText(),/Contact Information|Phone:|WhatsApp:|Email:/);
+    assert.match(await card.innerText(),/Cell:\s*555-0101/);
+    const phone=card.locator('a[href="tel:555-0100"]');
+    assert.equal(await phone.locator('.bi-telephone-fill').count(),1);
+    assert.match(await phone.innerText(),new RegExp('555-0100\\s*Ext\\. '+extension));
+    const wa=card.locator('a[href="https://wa.me/15550100101"]');
+    assert.equal(await wa.locator('.bi-whatsapp').count(),1);assert.equal((await wa.innerText()).trim(),'15550100101');
+    const email=card.locator('a[href="mailto:test-owner%40masoras.example"]');
+    assert.equal(await email.locator('.bi-envelope-fill').count(),1);assert.equal((await email.innerText()).trim(),'test-owner@masoras.example');
+    assert.equal(await card.evaluate(el=>{const r=el.getBoundingClientRect();return r.right<=innerWidth+1&&r.left>=-1&&el.scrollWidth<=el.clientWidth+1}),true,'contact card fits the viewport');
+  }
   async function check(name,role,active,device,profileAccess=true){
     const mobile=!!device;
     const ctx=await browser.newContext(mobile?{viewport:device.size,isMobile:true,hasTouch:true,userAgent:device.ua}: {viewport:{width:1440,height:900}});
@@ -75,6 +90,7 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
         await target.locator('nav .tab[data-tab="profile"]').click();
         assert.equal(await target.locator('#profile').evaluate(s=>s.classList.contains('active')),true);
         assert.equal(await target.locator('#systemAdministration').isVisible(),false);
+        await checkContactCard(target,'123');
         if(!mobile){
           // Saving through the relocated editor writes only to the mocked organization profile.
           await target.locator('#editOrgProfile').click();await target.locator('#orgProfileModal.show').waitFor({state:'visible'});
@@ -82,6 +98,8 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
           await target.locator('#orgProfileModal').waitFor({state:'hidden'});
           const writes=await target.locator('#app').evaluate(()=>window.__writes.filter(x=>x.table==='organization_profile'));
           assert.equal(writes.length,1);assert.equal(writes[0].patch.phone_ext,'456');
+          await target.locator('#orgProfileView .phone-ext-display').filter({hasText:'456'}).waitFor({state:'visible'});
+          await checkContactCard(target,'456');
           await target.locator('#editOrgProfile').click();await target.locator('#orgProfileModal.show').waitFor({state:'visible'});
           assert.equal(await target.locator('#orgPhoneExt').inputValue(),'456');await target.locator('#orgProfileCancel').click();
         }
