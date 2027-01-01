@@ -1,14 +1,33 @@
 (()=>{
   const defaults={app_name:'MA Central',tagline:'One Platform. Complete Control.',icon_data:null};
   let brand={...defaults},applying=false,owner=false,loaded=false,loading=false;
-  const build='20261231-photo-studio-v1';
+  const build='20261231-brand-polish-v2';
   const base=new URL('./',location.href);
-  const icon512=new URL('ma-central-icon-512.png',base).href;
-  const icon192=new URL('ma-central-icon-192.png',base).href;
-  const icon180=new URL('ma-central-touch-icon.png',base).href;
+  const crest512=new URL('ma-central-icon-512.png',base).href;
+  const icon512=new URL('ma-central-navy-512.png',base).href;
+  const icon192=new URL('ma-central-navy-192.png',base).href;
+  const icon180=new URL('ma-central-navy-touch.png',base).href;
   const validIcon=x=>typeof x==='string'&&x.length<=800000&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(x);
-  const icon=()=>brand.icon_data||icon512;
+  // The approved sign-in design keeps the original school crest above the wordmark.
+  const loginIcon=()=>brand.icon_data||crest512;
   const visualName=()=>brand.app_name;
+  // The default visual wordmark expands the initials; the installed app name stays MA Central.
+  function renderWordmark(el){
+    const name=visualName();
+    if(el.dataset.maWordmark===name&&el.childNodes.length)return;
+    el.dataset.maWordmark=name;
+    el.classList.toggle('ma-expanded-wordmark',name===defaults.app_name);
+    if(name!==defaults.app_name){el.textContent=name;el.removeAttribute('aria-label');return;}
+    el.setAttribute('aria-label','MA Central — Masoras Avos Central');
+    const part=(initial,tail)=>{
+      const word=document.createElement('span');word.className='ma-word-part';
+      const cap=document.createElement('span');cap.className='ma-word-initial';cap.textContent=initial;
+      const rest=document.createElement('span');rest.className='ma-word-tail';rest.textContent=tail;
+      word.append(cap,rest);return word;
+    };
+    const central=document.createElement('span');central.className='ma-word-central';central.textContent='Central';
+    el.replaceChildren(part('M','asoras'),document.createTextNode(' '),part('A','vos'),document.createTextNode(' '),central);
+  }
   const manifests=new WeakMap();
   function updateMeta(doc){
     doc.title=visualName();
@@ -53,7 +72,7 @@
           h2.style.cssText='position:absolute;left:28px;right:28px;top:12px;margin:0;padding:0;border:0;background:transparent!important;box-shadow:none!important;font-size:29px;line-height:1.1;font-weight:900;letter-spacing:1.4px;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.18);';
           let name=h2.querySelector('#maAppName'),tag=h2.querySelector('#maAppTagline');
           if(!name||!tag){h2.replaceChildren();name=document.createElement('span');name.id='maAppName';tag=document.createElement('span');tag.id='maAppTagline';h2.append(name,tag);}
-          name.textContent=visualName();tag.textContent=brand.tagline;tag.hidden=!brand.tagline;
+          renderWordmark(name);tag.textContent=brand.tagline;tag.hidden=!brand.tagline;
         }
         if(!document.querySelector('#masorasHeaderCleanStyle')){
           const s=document.createElement('style');s.id='masorasHeaderCleanStyle';
@@ -66,9 +85,9 @@
       if(auth){
         let box=auth.querySelector('.login-brand');
         if(!box){box=document.createElement('div');box.className='login-brand';box.style.cssText='text-align:center;margin-bottom:18px;overflow-wrap:anywhere';auth.insertBefore(box,auth.querySelector('h3')||auth.firstChild);}
-        if(!box.querySelector('[data-ma-login-name]'))box.innerHTML='<img data-ma-login-icon alt="" width="88" height="88" style="border-radius:16px;object-fit:contain"><div data-ma-login-name style="font-size:28px;font-weight:800;letter-spacing:.5px"></div><div data-ma-login-tagline style="font-size:14px;color:#52677c;margin-top:4px"></div>';
-        box.querySelector('[data-ma-login-icon]').src=icon();
-        box.querySelector('[data-ma-login-name]').textContent=visualName();
+        if(!box.querySelector('[data-ma-login-name]'))box.innerHTML='<img data-ma-login-icon alt="" width="88" height="88" style="border-radius:16px;object-fit:contain"><div data-ma-login-name></div><div data-ma-login-tagline></div>';
+        box.querySelector('[data-ma-login-icon]').src=loginIcon();
+        renderWordmark(box.querySelector('[data-ma-login-name]'));
         box.querySelector('[data-ma-login-tagline]').textContent=brand.tagline;
       }
       const shown=document.querySelector('#maBrandCurrent');
@@ -111,13 +130,18 @@
     if(!owner||!loaded){alert('Branding settings could not be loaded. Please try again.');return;}
     let dialog=document.querySelector('#maBrandModal');if(dialog)dialog.remove();
     dialog=document.createElement('div');dialog.className='modal show';dialog.id='maBrandModal';
-    dialog.innerHTML='<div class="box" style="max-width:560px"><div class="queue-title"><h3>App Branding</h3><button type="button" data-close>Close</button></div><form id="maBrandForm" style="display:grid;gap:12px"><label>App name<input name="app_name" maxlength="32" required></label><label>Tagline<input name="tagline" maxlength="80"></label><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><img data-preview alt="App icon preview" width="100" height="100" style="object-fit:contain;border:1px solid #d9dee7;border-radius:16px"><label style="flex:1;min-width:0">App icon<input type="file" accept="image/png,image/jpeg,image/webp" data-logo></label></div><button type="button" data-default>Restore original MA Central branding</button><p class="muted" style="margin:0">Changes are shared across devices. Existing Home Screen shortcuts may need to be re-added to update the icon or name.</p><div class="row" style="justify-content:flex-end"><button type="button" data-cancel>Cancel</button><button class="primary" type="submit">Save Branding</button></div><p data-message role="status" class="muted" style="margin:0"></p></form></div>';
+    dialog.innerHTML='<div class="box" style="max-width:560px"><div class="queue-title"><h3>App Branding</h3><button type="button" data-close>Close</button></div><form id="maBrandForm" style="display:grid;gap:12px"><label>App name<input name="app_name" maxlength="32" required></label><label>Tagline<input name="tagline" maxlength="80"></label><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><img data-preview alt="App icon preview" width="100" height="100" style="object-fit:contain;border:1px solid #d9dee7;border-radius:16px"><label style="flex:1;min-width:0">App icon<input type="file" accept="image/png,image/jpeg,image/webp" data-logo></label></div><div class="row"><button type="button" data-navy>Use Midnight Navy icon</button><button type="button" data-crest>Use original school crest</button></div><button type="button" data-default>Restore current MA Central defaults</button><p class="muted" style="margin:0">Changes are shared across devices. Existing Home Screen shortcuts may need to be re-added to update the icon or name.</p><div class="row" style="justify-content:flex-end"><button type="button" data-cancel>Cancel</button><button class="primary" type="submit">Save Branding</button></div><p data-message role="status" class="muted" style="margin:0"></p></form></div>';
     document.body.appendChild(dialog);
     const form=dialog.querySelector('form'),msg=form.querySelector('[data-message]'),preview=form.querySelector('[data-preview]'),input=form.querySelector('[data-logo]');let pending=brand.icon_data,busy=false,preparing=false;
     const close=()=>{if(!busy&&!preparing)dialog.remove();};
     dialog.querySelector('[data-close]').onclick=form.querySelector('[data-cancel]').onclick=close;
     const fill=b=>{form.elements.app_name.value=b.app_name;form.elements.tagline.value=b.tagline;pending=b.icon_data;preview.src=pending||icon512;input.value='';};fill(brand);
-    form.querySelector('[data-default]').onclick=()=>{if(!busy&&!preparing){fill(defaults);msg.textContent='Original branding selected. Save to apply.';}};
+    form.querySelector('[data-default]').onclick=()=>{if(!busy&&!preparing){fill(defaults);msg.textContent='Default MA Central branding selected. Save to apply.';}};
+    form.querySelector('[data-navy]').onclick=()=>{if(!busy&&!preparing){pending=null;preview.src=icon512;input.value='';msg.textContent='Midnight Navy icon selected. Save to apply.';}};
+    form.querySelector('[data-crest]').onclick=async()=>{
+      if(busy||preparing)return;preparing=true;input.disabled=true;form.querySelector('[type=submit]').disabled=true;
+      try{const r=await fetch(crest512);if(!r.ok)throw Error('Could not load the original crest.');const blob=await r.blob();const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Could not read the original crest.'));reader.readAsDataURL(blob);});if(!validIcon(data))throw Error('Original icon could not be verified.');pending=data;preview.src=data;input.value='';msg.textContent='Original school crest selected. Save to apply.';}catch(e){msg.textContent=e.message;}finally{preparing=false;input.disabled=false;form.querySelector('[type=submit]').disabled=false;}
+    };
     input.onchange=async()=>{if(!input.files[0]||busy||preparing)return;preparing=true;input.disabled=true;form.querySelector('[type=submit]').disabled=true;try{pending=await prepareIcon(input.files[0]);preview.src=pending;msg.textContent='New icon selected. Save to apply.';}catch(e){msg.textContent=e.message;}finally{preparing=false;input.disabled=false;form.querySelector('[type=submit]').disabled=false;}};
     form.onsubmit=async e=>{e.preventDefault();if(busy||preparing)return;const p={app_name:form.elements.app_name.value.trim(),tagline:form.elements.tagline.value.trim(),icon_data:pending};if(!p.app_name){msg.textContent='Enter an app name.';return;}busy=true;form.querySelectorAll('input,button').forEach(x=>x.disabled=true);msg.textContent='Saving…';
       try{const r=await db.from('app_branding').update(p).eq('singleton',true).select('app_name,tagline,icon_data').single();if(r.error)throw r.error;if(!r.data||!adopt(r.data))throw Error('Branding could not be verified.');dialog.remove();}catch(err){msg.textContent=err.message||'Could not save branding.';}finally{busy=false;form.querySelectorAll('input,button').forEach(x=>x.disabled=false);}};

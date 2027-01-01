@@ -1,7 +1,7 @@
 name: Mobile compatibility preview checks
 on:
   push:
-    branches: [mobile-ipad-iphone-20261231, ma-central-branding-20261231, ma-central-photo-studio-20261231]
+    branches: [mobile-ipad-iphone-20261231, ma-central-branding-20261231, ma-central-photo-studio-20261231, ma-central-brand-polish-2027]
   workflow_dispatch:
 permissions:
   contents: read

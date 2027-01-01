@@ -1,0 +1,98 @@
+/* MA Central display typography: self-hosted fonts, no external requests. */
+@font-face {
+  font-family: 'Outfit';
+  src: url('fonts/ma-outfit-800.woff2') format('woff2');
+  font-style: normal; font-weight: 800; font-display: swap;
+}
+@font-face {
+  font-family: 'Dancing Script';
+  src: url('fonts/ma-dancing-script-600.woff2') format('woff2');
+  font-style: normal; font-weight: 600; font-display: swap;
+}
+/* Only brand typography changes; the sign-in form and navigation stay unchanged. */
+#auth .login-brand [data-ma-login-name] {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 5px;
+  color: #183b62;
+  font-family: 'Outfit', 'Trebuchet MS', Arial, sans-serif;
+  font-size: clamp(34px, 8vw, 44px);
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -1.35px;
+  overflow-wrap: anywhere;
+}
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  #auth .login-brand [data-ma-login-name] {
+    background-image: linear-gradient(112deg, #173b62 20%, #274b70 55%, #7d3048 98%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+}
+#auth .login-brand [data-ma-login-tagline] {
+  color: #85364c;
+  font-family: 'Dancing Script', 'Segoe Script', 'Apple Chancery', cursive;
+  font-size: clamp(22px, 5.6vw, 26px);
+  font-weight: 600;
+  line-height: 1.23;
+  letter-spacing: .1px;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+/* Same brand treatment in the existing header, scaled to preserve its height. */
+header #maAppName {
+  font-family: 'Outfit', 'Trebuchet MS', Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: -.55px;
+  line-height: 1.08;
+}
+header #maAppTagline {
+  font-family: 'Dancing Script', 'Segoe Script', 'Apple Chancery', cursive;
+  font-weight: 600;
+  color: #f9e8cb;
+  font-size: 18px;
+  line-height: 20px;
+  letter-spacing: .2px;
+  text-shadow: none;
+}
+/* Keep the school's existing centered logo above the wordmark. */
+#auth .login-brand [data-ma-login-icon] {
+  display: block;
+  margin: 0 auto 3px;
+}
+/* The expanded initials run together as Masoras Avos Central while MA stays bold. */
+.ma-expanded-wordmark { white-space: nowrap; }
+.ma-expanded-wordmark .ma-word-part {
+  display: inline-block;
+  white-space: nowrap;
+}
+.ma-expanded-wordmark .ma-word-initial,
+.ma-expanded-wordmark .ma-word-central {
+  font-family: 'Outfit', 'Trebuchet MS', Arial, sans-serif;
+  font-weight: 800;
+}
+.ma-expanded-wordmark .ma-word-tail {
+  display: inline-block;
+  font-family: 'Dancing Script', 'Segoe Script', 'Apple Chancery', cursive;
+  font-size: .57em;
+  font-weight: 600;
+  letter-spacing: 0;
+  margin-left: .025em;
+  color: #85364c;
+  -webkit-text-fill-color: currentColor;
+  vertical-align: .015em;
+}
+#auth .login-brand [data-ma-login-name].ma-expanded-wordmark {
+  font-size: clamp(29px, 7.4vw, 41px);
+  letter-spacing: -.9px;
+}
+header #maAppName.ma-expanded-wordmark .ma-word-tail {
+  color: #f9e8cb;
+  -webkit-text-fill-color: currentColor;
+}
+@media(max-width:360px) {
+  #auth .login-brand [data-ma-login-name].ma-expanded-wordmark {
+    font-size: clamp(24px, 7.7vw, 29px);
+  }
+}
