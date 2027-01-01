@@ -7,6 +7,7 @@ const browser=await browserType.launch({headless:true,...(process.env.MA_CHROMIU
 const results=[];
 async function run(name,viewport,mobile,version='repo',deep=false){
  const ctx=await browser.newContext({viewport,isMobile:mobile,hasTouch:mobile,deviceScaleFactor:1,userAgent:mobile&&name.startsWith('ipad')?'Mozilla/5.0 (iPad; CPU OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1':mobile?'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/146.0.0.0 Safari/537.36',...(browserType===chromium?{permissions:['camera']}: {})});
+ await ctx.addInitScript(()=>{const NativeWorker=window.Worker;window.Worker=class extends NativeWorker{constructor(url,options){if(String(url).includes('photo-studio-worker.js')){const source='self.onmessage=e=>{const mask=new Uint8ClampedArray(320*320);for(let y=48;y<272;y++)for(let x=90;x<230;x++)mask[y*320+x]=255;self.postMessage({id:e.data.id,mask},[mask.buffer])}';const u=URL.createObjectURL(new Blob([source],{type:'application/javascript'}));super(u,options);return;}super(url,options);}};});
  await ctx.route('**/*',async r=>{let u=r.request().url();if(u.includes('127.0.0.1'))return r.continue();if(u.includes('supabase-js'))return r.fulfill({body:fixture,contentType:'text/javascript'});if(u.includes('zxing-browser'))return r.fulfill({body:"window.ZXingBrowser={BrowserMultiFormatReader:class{async decodeFromStream(s,v,cb){const c={stop(){s.getTracks().forEach(t=>t.stop())}};setTimeout(()=>cb({getText:()=> 'INV-12345'},null,c),50);return c}async decodeFromImageUrl(){return {getText:()=> 'INV-12345'}}}}",contentType:'text/javascript'});if(u.includes('tesseract.min.js'))return r.fulfill({body:"window.Tesseract={createWorker:async()=>({recognize:async()=>({data:{text:'Invoice # INV-12345\\nInvoice total: 18.00'}}),terminate:async()=>{}})}",contentType:'text/javascript'});if(r.request().resourceType()==='stylesheet')return r.fulfill({body:'',contentType:'text/css'});return r.fulfill({body:'{}',contentType:'application/json'})});
  const page=await ctx.newPage(),errs=[];page.on('pageerror',e=>errs.push(e.message));page.on('dialog',d=>d.accept());await page.goto('http://127.0.0.1:8765/'+version+'/index.html',{waitUntil:'domcontentloaded'});
  let frame=mobile?page:page.frameLocator('#appframe');await frame.locator('nav .tab[data-tab="profile"]').waitFor({state:'attached',timeout:20000});
@@ -38,8 +39,11 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  // Existing inventory module may be activated through the kitchen tab; use the same openItem editor.
  await target.evaluate(()=>openItem(1));await target.locator('#modal.show').waitFor();
  assert.equal(await target.locator('#modal .ma-mobile-photo-pickers').count(),5);
- await target.locator('#pic').setInputFiles(imagePath);await target.waitForFunction(()=>document.querySelector('#photoPreviewWrap img')?.complete&&!!document.querySelector('#photoPreviewWrap img')?.naturalWidth);
- assert.equal(await target.evaluate(()=>imageFile.type),'image/jpeg');assert.equal(await target.evaluate(()=>productFormDirty),true);
+ await target.locator('#pic').setInputFiles(imagePath);
+ await target.locator('#maPhotoStudioDialog [data-approve]').waitFor({state:'visible'});await target.waitForFunction(()=>!document.querySelector('#maPhotoStudioDialog [data-approve]')?.disabled);
+ await target.locator('#maPhotoStudioDialog [data-color]').selectOption('#f0f2f4');await target.waitForFunction(()=>!document.querySelector('#maPhotoStudioDialog [data-approve]')?.disabled);
+ await target.locator('#maPhotoStudioDialog [data-approve]').click();await target.waitForFunction(()=>document.querySelector('#photoPreviewWrap img')?.complete&&!!document.querySelector('#photoPreviewWrap img')?.naturalWidth);
+ assert.equal(await target.evaluate(()=>imageFile.type),'image/jpeg');assert.match(await target.evaluate(()=>imageFile.name),/-studio.jpg$/);assert.equal(await target.evaluate(()=>__writes.length),0);assert.equal(await target.evaluate(()=>productFormDirty),true);
  await target.locator('#extraPhotoDisclosure summary').click();await target.locator('[data-extra-photo="case_photo_url"] input').setInputFiles(imagePath);await target.waitForFunction(()=>extraPhotoState.get('case_photo_url').file?.type==='image/jpeg');
  // Product barcode scanner manually entered and mock live decode. No data writes.
  await target.locator('#scan').click();await target.locator('dialog[open] [data-code]').fill('012345678905');await target.locator('dialog[open] [data-use]').click();assert.equal(await target.locator('#barcode').inputValue(),'012345678905');
@@ -58,6 +62,16 @@ async function run(name,viewport,mobile,version='repo',deep=false){
  assert.equal(await target.evaluate(()=>__pad.value(true).signature_png.startsWith('data:image/png;base64,')),true);
  await target.evaluate(()=>__pad.root.remove());
  assert.equal(await target.evaluate(()=>__writes.length),0);
+ assert.match(await target.evaluate(()=>maPhotoStudio.saveOriginal(imageFile,'Kitchen')),/^kitchen\//);
+ assert.equal(await target.evaluate(()=>__writes.at(-1).bucket),'product-photo-originals');
+ await target.evaluate(()=>document.querySelector('nav .tab[data-tab="profile"]').click());
+ await target.locator('#maDeviceCheckOpen').click();await target.locator('#maDeviceCheckDialog [data-file]').setInputFiles(imagePath);
+ await target.waitForFunction(()=>document.querySelector('#maDeviceCheckDialog [data-photo-status]')?.textContent.startsWith('PASS'));
+ await target.locator('#maDeviceCheckDialog [data-product]').click();
+ await target.locator('dialog[open] [data-photo]').setInputFiles(imagePath);
+ await target.waitForFunction(()=>document.querySelector('dialog[open] [data-code]')?.value==='INV-12345');
+ await target.locator('dialog[open] [data-use]').click();await target.waitForFunction(()=>document.querySelector('#maDeviceCheckDialog [data-product-status]')?.textContent.includes('Barcode photo read'));
+ await target.locator('#maDeviceCheckDialog [data-close]').click();
  }
  if(!mobile){await target.evaluate(()=>document.querySelector('nav .tab[data-tab="profile"]')?.click());await target.waitForTimeout(100);state.desktopBoxes=await target.evaluate(()=>['body > header','nav','main.wrap','.ma26-hero','.ma26-depts','.ma26-ops'].map(sel=>{const r=document.querySelector(sel)?.getBoundingClientRect();return r?[sel,r.x,r.y,r.width,r.height]:[sel,null]}));}
  if(version==='repo'&&!mobile){

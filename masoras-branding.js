@@ -1,7 +1,7 @@
 (()=>{
   const defaults={app_name:'MA Central',tagline:'One Platform. Complete Control.',icon_data:null};
   let brand={...defaults},applying=false,owner=false,loaded=false,loading=false;
-  const build='20261231-ma-central-v1';
+  const build='20261231-photo-studio-v1';
   const base=new URL('./',location.href);
   const icon512=new URL('ma-central-icon-512.png',base).href;
   const icon192=new URL('ma-central-icon-192.png',base).href;

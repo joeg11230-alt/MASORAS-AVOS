@@ -23,14 +23,14 @@
     const h=document.createElement('h3');h.textContent=title;h.style.marginTop='0';d.append(h);const content=document.createElement('div');content.innerHTML=body;d.append(content);document.body.append(d);d.showModal();return d;
   }
   const btn=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b};
-  function scan(title='Scan barcode'){
+  function scan(title='Scan barcode',options={}){
     return new Promise(resolve=>{
       const d=dialog(title,'<div style="display:grid;gap:10px"><video playsinline muted autoplay hidden style="width:100%;max-height:300px;background:#17212b;border-radius:8px"></video><div class="row"><button type="button" data-camera>Start camera</button><label>Scan barcode photo<input type="file" data-photo accept="image/*" capture="environment"></label></div><label>Barcode / USB scanner<input data-code autocomplete="off" spellcheck="false" maxlength="256" placeholder="Scan or type code" style="width:100%;box-sizing:border-box"></label><div data-status role="status" class="muted">Use camera, a photo, a USB scanner, or type the code.</div><div class="row"><button type="button" data-use class="primary">Use barcode</button><button type="button" data-cancel>Cancel</button></div></div>');
-      const $=s=>d.querySelector(s),video=$('video'),input=$('[data-code]'),status=$('[data-status]');let closed=false,stream=null,controls=null,raf=0,starting=false,detector=null,cameraGeneration=0;
+      const $=s=>d.querySelector(s),video=$('video'),input=$('[data-code]'),status=$('[data-status]');let closed=false,stream=null,controls=null,raf=0,starting=false,detector=null,cameraGeneration=0,source=null;
       function stop(){cameraGeneration++;cancelAnimationFrame(raf);controls?.stop();controls=null;stream?.getTracks().forEach(t=>t.stop());video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null;stream=null;video.hidden=true;}
-      function finish(v){if(closed)return;closed=true;stop();d.close();d.remove();resolve(v)}
-      function detected(v){if(closed)return;input.value=clean(v);status.textContent='Barcode detected. Check the number, then select Use barcode.';stop();if(!window.maMobileCompat)input.focus()}
-      function use(){const v=clean(input.value);if(!v){status.textContent='Scan or enter a barcode.';return}if(v.length>256){status.textContent='Barcode is too long.';return}finish(v)}
+      function finish(v){if(closed)return;closed=true;stop();d.close();d.remove();resolve(options.diagnostic&&v?{code:v,source}:v)}
+      function detected(v,method){source=method;if(closed)return;input.value=clean(v);status.textContent='Barcode detected. Check the number, then select Use barcode.';stop();if(!window.maMobileCompat)input.focus()}
+      function use(){if(options.diagnostic&&!source){status.textContent='Use the camera or take a barcode photo to test scanning.';return;}const v=clean(input.value);if(!v){status.textContent='Scan or enter a barcode.';return}if(v.length>256){status.textContent='Barcode is too long.';return}finish(v)}
       $('[data-use]').onclick=use;$('[data-cancel]').onclick=()=>finish(null);d.addEventListener('cancel',e=>{e.preventDefault();finish(null)});input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();use()}};
       async function setupNative(){if(!window.BarcodeDetector)return null;try{return new BarcodeDetector()}catch{return null}}
       $('[data-camera]').onclick=async()=>{if(starting||stream||controls)return;starting=true;const generation=++cameraGeneration;status.textContent='Opening camera…';try{
@@ -41,21 +41,22 @@
           stream=camera;video.hidden=false;video.srcObject=camera;await video.play();
           const z=await zxing();if(closed||generation!==cameraGeneration)return;
           const reader=new z.BrowserMultiFormatReader();
-          const c=await reader.decodeFromStream(camera,video,(r,err,ctl)=>{if(closed||generation!==cameraGeneration){ctl?.stop();return}if(r){ctl?.stop();detected(r.getText())}});
+          const c=await reader.decodeFromStream(camera,video,(r,err,ctl)=>{if(closed||generation!==cameraGeneration){ctl?.stop();return}if(r){ctl?.stop();detected(r.getText(),'live-camera')}});
           if(closed||generation!==cameraGeneration||video.hidden)c.stop();else controls=c;
           if(!closed&&!video.hidden)status.textContent='Point the camera at one barcode.';
           return;
         }
         detector=await setupNative();
-        if(detector){const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(closed){s.getTracks().forEach(t=>t.stop());return}stream=s;video.hidden=false;video.srcObject=s;await video.play();const tick=async()=>{if(closed||!stream)return;try{const a=await detector.detect(video);if(a.length===1){detected(a[0].rawValue);return}if(a.length>1)status.textContent='More than one barcode — point at just one.'}catch{}if(stream&&!closed)raf=requestAnimationFrame(tick)};tick()}
-        else{const z=await zxing();if(closed)return;video.hidden=false;const reader=new z.BrowserMultiFormatReader();let c=await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'}},audio:false},video,(r,err,ctl)=>{if(closed){ctl?.stop();return}if(r){ctl?.stop();detected(r.getText())}});if(closed||video.hidden)c.stop();else controls=c}
+        if(detector){const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});if(closed){s.getTracks().forEach(t=>t.stop());return}stream=s;video.hidden=false;video.srcObject=s;await video.play();const tick=async()=>{if(closed||!stream)return;try{const a=await detector.detect(video);if(a.length===1){detected(a[0].rawValue,'live-camera');return}if(a.length>1)status.textContent='More than one barcode — point at just one.'}catch{}if(stream&&!closed)raf=requestAnimationFrame(tick)};tick()}
+        else{const z=await zxing();if(closed)return;video.hidden=false;const reader=new z.BrowserMultiFormatReader();let c=await reader.decodeFromConstraints({video:{facingMode:{ideal:'environment'}},audio:false},video,(r,err,ctl)=>{if(closed){ctl?.stop();return}if(r){ctl?.stop();detected(r.getText(),'live-camera')}});if(closed||video.hidden)c.stop();else controls=c}
         if(!closed&&!video.hidden)status.textContent='Point the camera at one barcode.';
       }catch(err){if(generation!==cameraGeneration)return;stop();if(!closed)status.textContent='Camera unavailable. Use a barcode photo or type the code. '+(err.message||'')}finally{starting=false}};
       async function readPhoto(e){const f=e.target.files[0];if(!f||closed)return;stop();const generation=cameraGeneration;status.textContent='Reading barcode photo…';
-        try{const value=await decodePhoto(f);if(closed||generation!==cameraGeneration)return;detected(value)}
+        try{const value=await decodePhoto(f);if(closed||generation!==cameraGeneration)return;detected(value,'photo')}
         catch(err){if(!closed&&generation===cameraGeneration)status.textContent='No readable barcode found. Try a closer photo or type the number.'}
         finally{e.target.value=''}}
       $('[data-photo]').onchange=readPhoto;
+      if(options.diagnostic){input.readOnly=true;status.textContent='For a real test, start the live camera or take a barcode photo. Nothing will be saved.';}
       if(window.maMobileCompat){const label=document.createElement('label');label.textContent='Choose barcode photo';const library=document.createElement('input');library.type='file';library.accept='image/*';library.onchange=readPhoto;label.append(library);$('[data-photo]').closest('label').after(label);}
       if(!window.maMobileCompat)input.focus();
     });

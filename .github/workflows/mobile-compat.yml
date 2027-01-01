@@ -1,7 +1,7 @@
 name: Mobile compatibility preview checks
 on:
   push:
-    branches: [mobile-ipad-iphone-20261231, ma-central-branding-20261231]
+    branches: [mobile-ipad-iphone-20261231, ma-central-branding-20261231, ma-central-photo-studio-20261231]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +23,7 @@ jobs:
       - run: node --test tests/mobile-compat.test.mjs
       - name: Install isolated test browser
         run: |
-          npm install --prefix "$RUNNER_TEMP/ma-browser" playwright@1.52.0 --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/ma-browser" playwright@1.52.0 onnxruntime-web@1.20.1 --no-audit --no-fund
           "$RUNNER_TEMP/ma-browser/node_modules/.bin/playwright" install --with-deps "${{ matrix.browser }}"
       - name: Serve candidate and unchanged desktop baseline
         run: |
@@ -44,6 +44,19 @@ jobs:
           MA_BROWSER: ${{ matrix.browser }}
           NODE_PATH: ${{ runner.temp }}/ma-browser/node_modules
         run: node tests/mobile-browser.cjs
+      - name: Exercise the real on-device ONNX model
+        env:
+          MA_BROWSER: ${{ matrix.browser }}
+          NODE_PATH: ${{ runner.temp }}/ma-browser/node_modules
+        run: |
+          D="$RUNNER_TEMP/ma-test/studio"
+          mkdir -p "$D"
+          ln -s "$RUNNER_TEMP/ma-browser/node_modules/onnxruntime-web/dist" "$D/ort"
+          curl -fL --retry 2 --max-time 60 https://huggingface.co/edgetools/u2netp/resolve/25dee37/u2netp.onnx -o "$D/u2netp.onnx"
+          echo "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8  $D/u2netp.onnx" | sha256sum -c -
+          sed -e 's|https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/|http://127.0.0.1:8765/studio/ort/|' -e 's|https://huggingface.co/edgetools/u2netp/resolve/25dee37/u2netp.onnx|http://127.0.0.1:8765/studio/u2netp.onnx|' photo-studio-worker.js > "$D/photo-studio-worker.js"
+          printf '<!doctype html><title>Private test</title>' > "$D/index.html"
+          node tests/photo-studio-real.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -77,3 +90,4 @@ jobs:
           psql -h localhost -U postgres -d ma_test -v ON_ERROR_STOP=1 -f receipt-signatures-v31.sql
           psql -h localhost -U postgres -d ma_test -v ON_ERROR_STOP=1 -f tests/receipt-signatures-verify.sql
           psql -h localhost -U postgres -d ma_test -v ON_ERROR_STOP=1 -f tests/app-branding-verify.sql
+          psql -h localhost -U postgres -d ma_test -v ON_ERROR_STOP=1 -f tests/photo-studio-originals-verify.sql

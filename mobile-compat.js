@@ -94,7 +94,7 @@
       if(pending.get(input)!==token)return;
       if(viewer){if(photoContext&&photoContext===productPhotoContext&&!document.querySelector('#productPhotoViewer').hidden&&photoViewerCanEdit())await changeViewedProductPhoto(result);}
       else if(document.querySelector('#modal').classList.contains('show')&&editorSession===extraPhotoState.get('case_photo_url')){
-        if(input.id==='pic')selectProductPhoto(result);else selectExtraProductPhoto(input.closest('[data-extra-photo]').dataset.extraPhoto,result);
+        if(input.id==='pic'){const used=await selectProductPhoto(result);if(window.maPhotoStudio&&used===false){if(status)status.textContent='Photo not changed';return;}}else selectExtraProductPhoto(input.closest('[data-extra-photo]').dataset.extraPhoto,result);
         productFormDirty=true;if(status)status.textContent='Ready to save · '+result.name;
       }
     }catch(err){if(status)status.textContent=err.message;else alert(err.message)}
