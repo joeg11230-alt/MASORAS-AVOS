@@ -11,6 +11,7 @@ on:
       - 'index.html'
       - 'user-permissions.js'
       - 'user-language.js'
+      - 'copyright-branding.js'
       - 'masoras-profile.js'
       - 'profile-save-fix.js'
       - 'app-redesign.js'

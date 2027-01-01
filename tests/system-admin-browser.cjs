@@ -7,6 +7,10 @@ const url=process.env.MA_TEST_URL||'http://127.0.0.1:8765/repo/index.html';
   const browserType=process.env.MA_BROWSER==='webkit'?webkit:chromium;
   const browser=await browserType.launch({headless:true,...(process.env.MA_CHROMIUM_PATH&&browserType===chromium?{executablePath:process.env.MA_CHROMIUM_PATH}:{}),...(browserType===chromium?{args:['--no-sandbox']}: {})});
   async function checkContactCard(target,extension){
+    const badge=target.locator('#profile > .masorasCopyrightBrand');
+    await badge.waitFor({state:'visible',timeout:15000});
+    assert.equal(await target.locator('#profile .masorasCopyrightBrand').count(),1);
+    assert.equal(await badge.evaluate(el=>el.previousElementSibling?.classList.contains('masoras-powered-brand')),true,'copyright appears once below the powered-by banner');
     const card=target.locator('#orgProfileView .org-contact-card');
     await card.waitFor({state:'visible',timeout:15000});
     assert.equal(await card.count(),1);
