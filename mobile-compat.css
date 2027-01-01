@@ -1,0 +1,84 @@
+/* Touch-only. All rules are screen media and require the mobile bootstrap class.
+   Never changes desktop layout, print/PDF styles or permission visibility. */
+@media screen {
+  html.ma-mobile { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  html.ma-mobile body { min-width:0; max-width:100%; padding-bottom:env(safe-area-inset-bottom,0px); }
+  html.ma-mobile body > header {
+    min-height:0!important; overflow:visible!important;
+    padding:calc(15px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px))!important;
+  }
+  html.ma-mobile body > header h2, html.ma-mobile #dashboardGreetingWrap {
+    position:static!important; inset:auto!important; white-space:normal!important;
+  }
+  html.ma-mobile body > header h2 { font-size:clamp(21px,4vw,29px)!important; }
+  html.ma-mobile #dashboardGreetingWrap { margin-top:8px!important; }
+  html.ma-mobile #app, html.ma-mobile .wrap, html.ma-mobile main.wrap, html.ma-mobile .section,
+  html.ma-mobile .card, html.ma-mobile .subcard, html.ma-mobile .box { min-width:0; max-width:100%; }
+  html.ma-mobile main.wrap, html.ma-mobile #auth.wrap {
+    padding:14px max(12px,env(safe-area-inset-right,0px)) calc(72px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))!important;
+    width:100%;
+  }
+  html.ma-mobile .auth { margin:18px auto; max-width:440px; }
+  html.ma-mobile .status { display:flex; align-items:center; flex-wrap:wrap; gap:8px; overflow-wrap:anywhere; }
+  html.ma-mobile #who { min-width:0; overflow-wrap:anywhere; }
+  html.ma-mobile #maMobileMenu { position:sticky;top:env(safe-area-inset-top,0px);z-index:6;background:#fff;border-bottom:1px solid #d9dee7;padding:8px max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px)); }
+  html.ma-mobile #maMobileMenuToggle { width:100%;text-align:left;display:flex;align-items:center;gap:10px;font-weight:800;color:#173b66; }
+  html.ma-mobile #maMobileCurrent { flex:1;min-width:0;overflow-wrap:anywhere; }
+  html.ma-mobile #app > nav { display:none!important;position:static!important;max-width:100%;max-height:55vh;max-height:55dvh;overflow:auto;overscroll-behavior:contain; }
+  html.ma-mobile #app > nav.ma-mobile-menu-open { display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important; }
+  html.ma-mobile #app > nav .tab { width:100%;white-space:normal!important;min-width:0!important;min-height:46px!important; }
+  html.ma-mobile :is(.row,.actions,.toolbar,.section-head,.queue-title,.po-meta,.form,.auth-row,.profile-top,.profile-grid,.grid,.ma26-shell,.photo-viewer-bar,.office-form-grid) > * { min-width:0;max-width:100%; }
+  html.ma-mobile :is(button,.btn,summary,input,select,textarea) { touch-action:manipulation; }
+  html.ma-mobile :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]) { font-size:16px!important;max-width:100%;min-height:44px; }
+  html.ma-mobile :is(input[type=checkbox],input[type=radio]) { min-width:20px;min-height:20px;width:auto; }
+  html.ma-mobile :is(button,.btn):not(.profile-photo-button):not(.photo-preview-button) { min-height:44px; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+  html.ma-mobile summary { min-height:40px; padding-block:8px; }
+  html.ma-mobile :is(label,h1,h2,h3,h4,a,.muted,.profile-field,.contact-line,td,th) { overflow-wrap:anywhere; }
+  html.ma-mobile :is(img,video,iframe,canvas) { max-width:100%; }
+  html.ma-mobile .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))!important; }
+  html.ma-mobile :is(.form,.profile-grid,.po-meta,.office-form-grid,.door-details,.qs-fields) { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+  html.ma-mobile :is(.ma26-depts,.ma26-ops,.ma-dashboard) { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+  html.ma-mobile .ma26-profile-wrap #orgProfileOriginal > div { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+  html.ma-mobile :is(.ma26-profile-head,.photo-viewer-bar) { flex-wrap:wrap; }
+  html.ma-mobile :is(.modal.show,.modal[style*="flex"]) { padding:max(8px,env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px)) max(8px,env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))!important; }
+  html.ma-mobile .modal .box { width:100%!important;max-width:min(960px,100%)!important;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px)!important;overflow:auto!important;overscroll-behavior:contain; }
+  html.ma-mobile dialog[open] { box-sizing:border-box!important;max-width:calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))!important;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;overflow:auto!important;overscroll-behavior:contain; }
+  /* Keep every column and its controls, with scrolling confined to the table. */
+  html.ma-mobile table { display:block!important;min-width:0!important;max-width:100%!important;overflow-x:auto!important;overscroll-behavior-inline:contain;-webkit-overflow-scrolling:touch; }
+  html.ma-mobile td input:not([type=checkbox]):not([type=radio]),html.ma-mobile td select { min-width:90px; }
+  html.ma-mobile .ma-mobile-photo-pickers { display:flex;gap:8px;flex-wrap:wrap;margin-top:8px; }
+  html.ma-mobile .ma-mobile-photo-pickers > button { flex:1 1 130px; }
+  html.ma-mobile .ma-mobile-photo-status { font-size:13px;color:#475569;margin-top:5px; }
+  html.ma-mobile .ma-mobile-photo-native { position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;opacity:0!important;pointer-events:none; }
+  html.ma-mobile #productPhotoViewer { padding:calc(8px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px)); }
+  html.ma-mobile #productPhotoViewport:not(.fit) #productPhotoFull {max-width:none;max-height:none;}
+  html.ma-mobile #globalRefreshBtn { bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;right:calc(12px + env(safe-area-inset-right,0px))!important; }
+  html.ma-mobile :is(.prep-item-row,.recipeItemRow,.office-filters) { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+  html.ma-mobile :is(.mf-week,.menu-week) > * { min-width:0;overflow-wrap:anywhere; }
+}
+@media screen and (max-width:700px) {
+  html.ma-mobile #app > nav.ma-mobile-menu-open {grid-template-columns:minmax(0,1fr);}
+  html.ma-mobile :is(.form,.profile-top,.profile-grid,.po-meta,.extra-photo-grid,.office-form-grid,.door-board,.door-details,.ma-weather-grid,.ma26-depts,.ma26-ops,.ma-dashboard,.ma26-profile-wrap #orgProfileOriginal > div,.office-filters,.office-bogen-panel,.perm-grid) {grid-template-columns:minmax(0,1fr)!important;}
+  html.ma-mobile :is(.grid,.building-access-grid,.dw-spectrum-grid,.office-copier-grid) {grid-template-columns:minmax(0,1fr)!important;}
+  html.ma-mobile :is(.card,.subcard,.box) {padding:11px;}
+  html.ma-mobile .ma26-hero {padding:18px;}
+  html.ma-mobile .ma26-profile-wrap {padding:12px;}
+  html.ma-mobile .ma26-profile-head {align-items:flex-start;}
+  html.ma-mobile .profile-image,html.ma-mobile .profile-placeholder {max-width:280px;}
+  html.ma-mobile :is(.toolbar,.section-head,.queue-title) > :is(input,select) {flex:1 1 100%!important;min-width:0!important;}
+  html.ma-mobile :is(.row,.toolbar,.actions) > :is(input,select)[style*="min-width"] {min-width:0!important;}
+  html.ma-mobile :is(.product-filter-grid,.product-tag-editor .product-filter-grid,.door-summary,.inventory-alert-row) {grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+  html.ma-mobile :is(.mf-month,.menu-month) {overflow-x:auto!important;}
+  html.ma-mobile :is(.mf-week,.menu-week) {min-width:530px;} /* preserve calendar day columns; scroll only the calendar */
+  html.ma-mobile :is(.mf-title,.menu-main-title) {white-space:normal!important;overflow-wrap:anywhere;}
+  html.ma-mobile .photo-viewer-bar strong {flex:1 1 100%;}
+}
+@media screen {
+  html.ma-mobile .view-only-mode #maMobileReplaceCamera {display:none!important;}
+  html.ma-mobile .ma-mobile-camera-replace[hidden] {display:none!important;}
+}
+
+@media screen and (max-width:700px) {
+  html.ma-mobile :is(.dr-grid,.perm-checks) {grid-template-columns:minmax(0,1fr)!important;}
+  html.ma-mobile :is(.ma26-profile-wrap #orgProfileOriginal > div,[style*="grid-template-columns:120px 1fr 1fr"]) {grid-template-columns:minmax(0,1fr)!important;}
+}

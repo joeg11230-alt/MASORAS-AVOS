@@ -51,6 +51,8 @@
     </details>`;
   section.insertBefore(panel,host);
   const $=s=>panel.querySelector(s), form=$('#drForm'), msg=$('#drStatus'), formMsg=$('#drFormMsg'), lines=$('#drLines');
+  const receiptPad=window.maReceiptSignature?.pad({title:'Optional receiving signature',acknowledgement:'I acknowledge receipt of the listed delivery quantities.'});
+  if(receiptPad){lines.after(receiptPad.root);form.addEventListener('reset',()=>receiptPad.clear())}
   let vendorList=[], productList=[], busy=false, loadGeneration=0, offset=0, canReceive=false, activeUser=null;
   const errorMessage=err=>String(err?.message||err||'Unknown error');
   const setMessage=(el,text,error=false)=>{el.textContent=text;el.style.color=error?'#a52020':''};
@@ -189,6 +191,7 @@
         return {item_id:Number(id),quantity:qty,unit:u,quantity_unit:inputMode,expected_case_weight:weight,receipt_only:get('.dr-only').checked}
       });
       if(!pLines.length)throw Error('Add at least one product.');
+      const signature=receiptPad?.value()||null;
       const count=pLines.filter(x=>!x.receipt_only).length;
       const reference=$('#drRef').value.trim();
       if(count&&reference&&Array.isArray(queues)&&queues.some(q=>String(q.vendor_id)===String(vendor.id)&&Array.isArray(q.receipt_history)&&q.receipt_history.some(h=>String(h.reference||'').trim().toLowerCase()===reference.toLowerCase()))&&!confirm('This invoice/slip number is already recorded on a PO for this vendor. Verify these are separate quantities. Continue only if the stock has not already been counted.'))return;
@@ -196,8 +199,9 @@
       setBusy(true);setMessage(formMsg,'Recording delivery…');
       const photo=await compressedPhoto($('#drPhoto').files[0]);
       const payload={p_vendor_id:Number(vendor.id),p_delivery_date:date,p_delivery_time:time,p_received_by:receiver,p_reference:$('#drRef').value.trim(),p_notes:$('#drNotes').value.trim(),p_lines:pLines,p_invoice_photo:photo};
+      if(signature)payload.p_signature=signature;
       const token=await requestId(payload);
-      const result=await db.rpc('record_direct_inventory_delivery',{p_request_id:token.id,...payload});
+      const result=await db.rpc(signature?'record_signed_direct_delivery':'record_direct_inventory_delivery',{p_request_id:token.id,...payload});
       if(result.error)throw result.error;
       try{sessionStorage.removeItem(token.key)}catch{}
       form.hidden=true;form.reset();lines.replaceChildren();setMessage(msg,'Delivery saved for '+vendor.vendor+' — '+dateLabel(date)+' '+timeLabel(time)+' ET. Inventory updated for the selected lines.');
@@ -220,8 +224,10 @@
         const entry=document.createElement('article');entry.className='dr-history-entry';const p=(x.lines||[]).map(z=>'<div>'+esc(z.item_name)+': <b>'+esc(historyQuantity(z))+'</b>'+(z.stock_updated?'':' — receipt only')+'</div>').join('');
         entry.innerHTML='<b>'+esc(x.vendor_name)+'</b> — '+esc(dateLabel(x.delivery_date))+' · '+esc(timeLabel(x.delivery_time))+' ET<div>Received by: '+esc(x.received_by)+'</div>'+(x.reference?'<div>Invoice / slip # '+esc(x.reference)+'</div>':'')+p+(x.notes?'<div style="white-space:pre-wrap">'+esc(x.notes)+'</div>':'')+(x.has_photo?'<button type="button" class="dr-show-photo">View Invoice Photo</button><div class="dr-photo-box"></div>':'');
         const b=entry.querySelector('.dr-show-photo');if(b)b.onclick=async()=>{const box=entry.querySelector('.dr-photo-box');if(box.firstChild){box.replaceChildren();b.textContent='View Invoice Photo';return}b.disabled=true;try{const a=await db.from('direct_inventory_deliveries').select('invoice_photo').eq('id',x.id).single();if(a.error)throw a.error;const src=a.data?.invoice_photo;if(!src||!/^data:image\/jpeg;base64,/.test(src))throw Error('Invoice photo unavailable.');const img=document.createElement('img');img.src=src;img.className='dr-image';img.alt='Invoice or delivery slip';box.appendChild(img);b.textContent='Hide Invoice Photo'}catch(err){setMessage(box,errorMessage(err),true)}finally{b.disabled=false}};
+        if(window.maReceiptSignature){const signature=document.createElement('div');signature.dataset.receiptSignature=String(x.id);entry.append(signature)}
         list.appendChild(entry)
       }
+      window.maReceiptSignature?.hydrate(list,'direct');
       offset+=rows.length;$('#drMore').hidden=rows.length<pageSize;
     }catch(err){if(generation===loadGeneration){setMessage(list,'Could not load history: '+errorMessage(err),true);$('#drMore').hidden=true}}finally{if(generation===loadGeneration)$('#drMore').disabled=false}
   }
