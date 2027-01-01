@@ -71,6 +71,21 @@
     const groups=grouped((queues||[]).filter(q=>['ordered','received'].includes(q.status))),open=groups.filter(g=>g.some(q=>q.status==='ordered')),closed=groups.filter(g=>g.every(q=>q.status==='received'));
     const sort=(a,b)=>String(b[0].ordered_at||b[0].closed_at||'').localeCompare(String(a[0].ordered_at||a[0].closed_at||''));
     host.innerHTML=(open.length?open.sort(sort).map(renderCard).join(''):'<div class="card">No orders are waiting to be received.</div>')+`<details id="po-completed" ${completeOpen?'open':''} style="margin-top:18px"><summary style="cursor:pointer;font-weight:800;padding:12px">Received / Closed Orders (${closed.length})</summary>${closed.length?closed.sort(sort).map(renderCard).join(''):'<p class="muted">No completed orders yet.</p>'}</details>`;
+    if(open.length){
+      const toolbar=document.createElement('div');toolbar.className='row';toolbar.style.marginBottom='12px';
+      const scan=document.createElement('button');scan.type='button';scan.className='primary';scan.textContent='Scan PO / Delivery Barcode';toolbar.append(scan);host.prepend(toolbar);
+      scan.onclick=async()=>{
+        const scanner=window.maProductScanner,code=await scanner.scan('Scan purchase order or product barcode');if(!code)return;
+        const poMatches=open.filter(g=>g[0].purchase_order_number&&String(g[0].purchase_order_number).trim().toUpperCase()===code.trim().replace(/^\*|\*$/g,'').toUpperCase());
+        let candidates=poMatches.map(g=>({id:g[0].id,item:'PO '+title(g),vendor:vendorById(g[0].vendor_id)?.vendor,group:g}));
+        if(!candidates.length)candidates=open.flatMap(g=>g.filter(q=>q.status==='ordered'&&q.inventory_item_id&&scanner.match([itemById(q.inventory_item_id)].filter(Boolean),code).length).map(q=>({id:q.id,item:q.item_name+' — '+title(g),vendor:vendorById(q.vendor_id)?.vendor,group:g,line:q.id})));
+        if(!candidates.length)return alert('No open PO matches this barcode. If this is an unplanned delivery, use Receive Without PO and scan the product there.');
+        const hit=await scanner.choose(candidates,'Choose open purchase order');if(!hit)return;
+        const card=host.querySelector('.po-receipt-card[data-po-lines="'+hit.group.map(q=>q.id).join(',')+'"]');if(!card)return alert('The order list changed. Scan again.');
+        card.scrollIntoView({behavior:'smooth',block:'start'});
+        if(hit.line){const field=card.querySelector('.po-delivery-qty[data-id="'+hit.line+'"]');field?.focus();field?.select()}else card.querySelector('.po-receiver')?.focus();
+      };
+    }
     host.querySelectorAll('.po-receipt-card').forEach(card=>{
       const ids=card.dataset.poLines.split(','),rows=groups.find(g=>g.length===ids.length&&g.every(q=>ids.includes(String(q.id))));if(!rows)return;
       card.querySelector('.po-view-saved').onclick=()=>window.openSavedPurchaseOrder(rows[0].vendor_id,rows.map(q=>q.id));
